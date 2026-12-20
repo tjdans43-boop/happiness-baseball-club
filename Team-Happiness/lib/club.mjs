@@ -1,3 +1,4 @@
+import {parseCell,derive,projectBatting} from './batting.mjs'
 import {z} from "zod"
 const json=(x,status=200)=>Response.json(x,{status,headers:{"Cache-Control":"private, no-store"}})
 const fail=(error,status=400)=>json({error},status)
@@ -8,47 +9,95 @@ const record=z.object({b:z.array(small).length(12).nullable(),p:z.array(small).l
 const count=z.union([small,z.string().regex(/^(–|\d{1,3})$/)])
 const conflict=()=>fail( '다른 팀원이 먼저 저장했습니다. 새로고침 후 다시 시도하세요.',409)
 const deny=()=>fail('이 작업에 대한 권한이 없습니다.',403)
+// Historic games refer to immutable roster slots. Never reuse a former player's index.
+const playing=m=>m?.status==='active'
+function removeMembership(games,m,purge){
+ const i=m.slot,today=new Date(Date.now()+32400000).toISOString().slice(0,10)
+ for(const x of games){
+  const historic=x.score||(x.att&&x.date<=today)||x.date<today||x.subs.length||Object.keys(x.records).length||Object.keys(x.plays).length
+  if(purge||!historic){
+   if(x.att&&i<x.att.length)x.att[i]=null
+   delete x.votes[i];delete x.notes[i]
+   if(x.bench)x.bench=x.bench.filter(id=>id!==i)
+  }
+  if(purge){
+   delete x.records[i];delete x.plays[i]
+   if(x.mom===i)delete x.mom
+   for(const key of ['win','loss'])if(x[key]?.trim()===m.profile.n)x[key]=''
+  }
+  if(!historic&&x.line.some(([id])=>id===i)){
+   x.slots=(x.slots||x.line).map(([id,k])=>[id===i?null:id,k])
+   x.line=x.slots.filter(([id])=>id!=null)
+   x.pub=false
+  }
+  x.rev++
+ }
+}
 export async function serve(store,uid,ownerUID,a,photoId){
  for(let attempt=0;attempt<5;attempt++){
  const previous=await store.getWithMetadata('club',{type:'json'})
  const db=previous?.data??{members:[],games:[],bank:null}
  const {members,games}=db,me=members.find(m=>m.uid===uid)
- const roster=members.filter(m=>m.status==='active').sort((a,b)=>a.slot-b.slot)
+ const roster=members.filter(m=>Number.isInteger(m.slot)).sort((a,b)=>a.slot-b.slot)
  const size=roster.length,owner=uid===ownerUID,active=me?.status==='active'
  const director=active&&me.role===1
  const manager=owner||director,coach=manager||active&&me.role===2,staff=coach||active&&me.role===3
  const common={owner,manager,state:me?.status||'new'}
  if(photoId){
-   if(!active||!roster.some(m=>m.photo===photoId))return deny()
+   if(!active||!roster.some(m=>playing(m)&&m.photo===photoId))return deny()
    return json({img:await store.get('photos/'+photoId)})
  }
  if(a===undefined){
+   if(me?.status==='retired')return json(common)
    if(!active)return json({...common,requested:me?{...me.profile,img:me.photo?await store.get('photos/'+me.photo):''}:null})
    const waiting=manager?members.filter(m=>m.status==='pending').map(({id,rev,profile:{n,num,role}})=>({id,rev,n,num,role})):[]
    const players=roster.map(m=>{
+    if(m.status==='deleted')return {deleted:true,inactive:true,n:'삭제 선수',num:'–',role:0}
+    if(m.status==='retired')return {inactive:true,n:m.profile.n,num:m.profile.num,role:m.role,rev:m.rev}
     const p={...m.profile,protected:m.uid===ownerUID,role:m.role,rev:m.rev,photoId:m.photo}
     if(!owner&&me!==m)delete p.born
     return p
    })
    for(const x of games){
-    if(!director&&!x.pub){x.line=[];x.dh=false;delete x.slots;delete x.bench;x.guests=Object.fromEntries(Object.entries(x.guests||{}).filter(([id])=>x.records[id]||x.plays[id]))}
+    if(!director&&!x.pub){x.line=[];x.dh=false;delete x.slots;delete x.bench;x.guests=Object.fromEntries(Object.entries(x.guests||{}).filter(([id])=>x.records[id]||x.plays[id]||+id===x.mom))}
+    if(x.kind!==2)projectBatting(x)
     if(!staff)x.notes={[me.slot]:x.notes[me.slot]||''}
    }
    return json({...common,players,waiting,games,me:me.slot,bank:db.bank})
  }
  let result={ok:true},upload,old
- if(a.op==='profile'){
+ if(me?.status==='retired')return deny()
+ if(['retire','restore','purge'].includes(a.op)){
+   const m=roster[nat.parse(a.slot)]
+   if(!active||!manager||!m||m===me||m.uid===ownerUID||(!owner&&m.role===1))return deny()
+   if(m.rev!==a.rev||m.status==='deleted')return conflict()
+   if(a.op==='restore'){
+    if(m.status!=='retired')return conflict()
+    const num=nat.max(99).parse(a.num)
+    if(roster.some(r=>playing(r)&&r.profile.num===num))return fail('사용 중인 배번입니다. 다른 배번을 입력하세요.')
+    m.profile.num=num;m.status='active';m.rev++
+   }else{
+    const purge=a.op==='purge'
+    if(!purge&&!playing(m))return conflict()
+    if(purge&&a.confirm!==m.profile.n)return fail('선수 이름을 정확히 입력하세요.')
+    removeMembership(games,m,purge)
+    if(purge){
+     old=m.photo
+     members[members.indexOf(m)]={id:m.id,slot:m.slot,status:'deleted',rev:m.rev+1}
+    }else{m.status='retired';m.rev++}
+   }
+ }else if(a.op==='profile'){
    const p=profile.parse(a.data)
    const current=a.slot==null?me:roster[nat.parse(a.slot)]
    if(a.slot!=null&&!current)return deny()
    if(current&&current!==me){
     if(!active||!manager||current.status!=='active')return deny()
-    if(current.uid===ownerUID&&p.role!==current.role)return deny()
+    if((current.uid===ownerUID||(!owner&&current.role===1))&&p.role!==current.role)return deny()
     if(!owner)p.born=current.profile.born
    }
    if(current?.status==='active'&&current.rev!==a.rev)return conflict()
    const approved=owner||current?.status==='active'
-   if(approved&&roster.some(m=>m!==current&&m.profile.num===p.num))return fail('이미 사용 중인 배번입니다.')
+   if(approved&&roster.some(m=>playing(m)&&m!==current&&m.profile.num===p.num))return fail('이미 사용 중인 배번입니다.')
    const m=current||{id:members.length+1,uid,role:0,rev:0,photo:null}
    if(!current)members.push(m)
    if(a.data.img!=null){
@@ -68,7 +117,7 @@ export async function serve(store,uid,ownerUID,a,photoId){
    if(!m||a.rev!==m.rev)return conflict()
    if(a.reject)m.status='returned'
    else{
-    if(roster.some(r=>r.profile.num===m.profile.num))return fail('배번이 중복돼요. 수정 요청을 보내주세요.')
+    if(roster.some(r=>playing(r)&&r.profile.num===m.profile.num))return fail('배번이 중복돼요. 수정 요청을 보내주세요.')
     m.status='active';m.role=nat.max(3).parse(a.role);m.slot=size
    }
    m.rev++
@@ -85,27 +134,45 @@ export async function serve(store,uid,ownerUID,a,photoId){
  }else{
    const x=games.find(r=>r.id===a.id),v=a.data
    if(!x)return deny()
- const participant=z.number().int().refine(i=>i>=0?i<size:Object.hasOwn(x.guests||{},String(i)))
+ const participant=z.number().int().refine(i=>i>=0?playing(roster[i])||x.line.some(r=>r[0]===i)||x.subs.some(r=>r.id===i):Object.hasOwn(x.guests||{},String(i)))
  if(a.op==='vote'){
  if(x.score||x.kind===2&&x.att)return fail('투표가 마감됐습니다.')
  x.votes[me.slot]=nat.max(2).parse(v.vote);x.notes[me.slot]=text.parse(v.note)
  
  }else{
  if(a.rev!==x.rev)return conflict()
- if(a.op==='attend'&&staff)x.att=z.array(z.boolean()).length(size).parse(v)
+ if(a.op==='attend'&&staff)x.att=z.array(z.boolean()).length(size).parse(v).map((b,i)=>playing(roster[i])?b:x.att?.[i]??null)
  else if(x.kind===2)return deny()
+ else if(a.op==='mom'){
+  if(!director)return deny()
+  if(!x.score)return fail('경기를 종료한 뒤 선정해 주세요.')
+  if(v===null)delete x.mom
+  else{
+   if(!Number.isInteger(v))return deny()
+   const candidate=v>=0?playing(roster[v]):Object.hasOwn(x.guests||{},String(v))&&
+    (x.records[v]||x.plays[v]||(x.pub&&(x.line.some(([id])=>id===v)||x.subs.some(r=>r.id===v))))
+   if(!candidate)return fail('선수를 다시 선택하세요.')
+   x.mom=v
+  }
+ }
  else if(a.op==='record'){
  const i=participant.parse(a.slot)
+ if(i>=0&&!playing(roster[i]))return deny()
  if(!coach&&i!==me.slot)return deny()
  const rec=record.parse(v)
  if(!coach)rec.ok=false
  const b=rec.b,p=rec.p
  if(!b&&!p||b&&b[1]+b[2]+b[3]+b[4]+b[8]>b[0]||p&&p[5]>p[4])return fail('기록을 확인하세요.')
+ if(derive(x.plays[i]).b){
+  if(b)return fail('타자 기록은 이닝별 경기 기록에서 수정하세요.')
+  const prior=x.records[i]
+  if(prior?.b){rec.b=prior.b;rec.manualOK=prior.manualOK??prior.ok}
+ }
  x.records[i]=rec
  }else if(a.op==='line'&&director&&!x.subs.length){
  const minimum=v.dh?10:9
  const guests=z.record(z.string().regex(/^-[1-9]\d{0,7}$/),name.max(24)).parse(v.guests||{})
- const ref=z.number().int().refine(i=>i>=0?i<size:Object.hasOwn(guests,String(i)))
+ const ref=z.number().int().refine(i=>i>=0?playing(roster[i])||x.line.some(r=>r[0]===i):Object.hasOwn(guests,String(i)))
  const slots=z.array(z.tuple([ref.nullable(),nat.max(9)])).min(minimum).parse(v.slots)
  const limit=slots.length
  if(x.kind!==1&&limit!==minimum)return fail('연습경기에서만 타순을 늘릴 수 있습니다.')
@@ -115,13 +182,30 @@ export async function serve(store,uid,ownerUID,a,photoId){
  const bench=z.array(ref).max(200).parse(v.bench||[])
  const ids=[...line.map(r=>r[0]),...bench]
  if(v.pub&&line.length!==limit||new Set(ids).size!==ids.length||v.dh&&slots[limit-1][1]!==0)return fail('중복 또는 빈 자리가 있습니다.')
- for(const [key,value] of Object.entries(x.guests||{}))if(x.records[key]||x.plays[key])guests[key]=String(value)
+ for(const [key,value] of Object.entries(x.guests||{}))if(x.records[key]||x.plays[key]||+key===x.mom)guests[key]=String(value)
  Object.assign(x,{line,slots,guests,bench,dh:!!v.dh,pub:!!v.pub})
  }else if(a.op==='subs'&&coach&&x.pub){
  x.subs=z.array(z.object({slot:nat.max(x.line.length-1),out:participant,id:participant,inning:nat.min(1).max(20),half:nat.max(1),kind:nat.max(3),k:nat.max(9)})).max(100).parse(v)
  if(x.dh&&x.subs.some(r=>r.slot===x.line.length-1&&r.k!==0))return fail('타순 밖의 선발 투수는 투수로 교체해 주세요.')
+ }else if(a.op==='playCell'&&staff){
+ const i=participant.parse(a.slot)
+ if(i>=0&&!playing(roster[i]))return deny()
+ const inning=nat.min(1).max(20).parse(a.inning)
+ const value=text.parse(v)
+ const {unknown}=parseCell(value)
+ if(unknown.length)return fail('인식하지 못한 표기입니다. 빠른 입력 버튼을 사용하세요. '+unknown.join(', '))
+ if(value)(x.plays[i]??={})[inning]=value
+ else if(x.plays[i]){
+  delete x.plays[i][inning]
+  if(!Object.keys(x.plays[i]).length)delete x.plays[i]
+ }
+ }else if(a.op==='extendBoard'&&staff){
+ x.board??=[[],[]]
+ const n=nat.min(1).max(20).parse(v)
+ for(const row of x.board)while(row.length<n)row.push('–')
  }else if(a.op==='plays'&&coach){
  x.plays=z.record(z.string().regex(/^-?\d+$/),z.record(z.string().regex(/^\d+$/),text)).parse(v.plays)
+ for(const key of Object.keys(x.plays))if(+key>=0&&roster[+key]?.status==='deleted')return deny()
  if(v.board)x.board=z.array(z.array(count).max(20)).length(2).parse(v.board)
  }else if(a.op==='score'&&staff){
  Object.assign(x,z.object({score:z.array(small).length(2),board:z.array(z.array(count).max(20)).length(2),away:nat.max(1),err:count,other:z.array(count).length(6),win:text,loss:text}).parse(v))
@@ -132,7 +216,7 @@ export async function serve(store,uid,ownerUID,a,photoId){
  if(upload)await store.set('photos/'+upload.key,upload.img)
  const write=await store.setJSON('club',db,previous?{onlyIfMatch:previous.etag}:{onlyIfNew:true})
  if(write.modified){
-   if(old)await store.delete('photos/'+old).catch(()=>{})
+   if(old)try{await store.delete('photos/'+old)}catch{result.photoWarning=true}
    return json(result)
  }
  if(upload)await store.delete('photos/'+upload.key).catch(()=>{})

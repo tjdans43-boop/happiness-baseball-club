@@ -63,3 +63,32 @@
  .batrow:not(.bathead),.batrow.bathead{grid-template-columns:15px 18px minmax(0,1fr) 18px}
  .batrow b{white-space:nowrap;font-size:11px}
 }
+
+.fieldGroup{display:grid;grid-template-columns:100%;align-self:start;min-width:0;border-radius:16px;background:repeating-linear-gradient(120deg,#ffe4ed 0 25px,#ffdeea 25px 50px)}
+.diagram .fieldGroup .field,.dhList{grid-area:1/1;align-self:start}
+.diagram .fieldGroup .field{background:none}
+.dhList{z-index:1;width:31%;margin-left:66%;margin-top:70%;padding-bottom:6px;display:flex;align-items:center;flex-direction:column}
+.dhList>b{background:#30242e;color:white;border-radius:6px 6px 0 0;padding:3px 6px;font:bold 12px Arial}
+.dhList>div{display:grid;gap:2px;max-width:100%}
+.dhName{background:white;border-radius:6px;padding:3px 7px;min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:1.25;box-shadow:0 2px 5px #9e224a1f}
+.dhName.mine{color:#c71650}
+@container(max-width:460px){
+ .dhList{margin-top:94%}
+ .dhList>b{font-size:10px;padding:2px 4px}
+ .dhName{font-size:11px;padding:2px 3px}
+}
+@container(max-width:310px){.dhList{margin-top:105%}}
+.playKeys{display:flex;flex-wrap:wrap;gap:6px}
+.playKeys .btn{padding:9px 11px;min-height:40px}
+.autoBat{padding:14px;background:#fff1f5;border-radius:14px}
+.autoBat p{margin-top:8px;font-size:14px}
+.diagram .batname,.diagram .bathead span:nth-child(3){text-align:center;justify-self:stretch}
+.place,.mom strong,.momPick{display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:800}
+.crown{width:22px;height:20px;vertical-align:middle;flex:none}
+.mom,.momPick{margin-top:14px;border:1px solid #f1d49e;background:linear-gradient(110deg,#fff6df,#fffaf5);color:#58391a}
+.mom{border-radius:16px;padding:15px;text-align:left}
+.mom strong{color:#865413;font-size:15px}
+.mom .flex{margin:12px 0 9px;gap:10px;font-size:19px;overflow-wrap:anywhere}
+.mom p,#momPreview p{font-size:14px;line-height:1.7;word-break:keep-all}
+.mom .av{background:#ffe7ad;color:#67421b}
+.mom .pink{font-size:14px}
