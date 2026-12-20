@@ -42,7 +42,8 @@ export async function serve(store,uid,ownerUID,a,photoId){
    const current=a.slot==null?me:roster[nat.parse(a.slot)]
    if(a.slot!=null&&!current)return deny()
    if(current&&current!==me){
-    if(!active||!manager||current.uid===ownerUID)return deny()
+    if(!active||!manager||current.status!=='active')return deny()
+    if(current.uid===ownerUID&&p.role!==current.role)return deny()
     if(!owner)p.born=current.profile.born
    }
    if(current?.status==='active'&&current.rev!==a.rev)return conflict()

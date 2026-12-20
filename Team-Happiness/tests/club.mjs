@@ -77,3 +77,27 @@ test('회원 승인, 권한 분리, 경기와 훈련, 동시 투표, DH 임시�
  await call(0,remove(1,0),409)
  assert.equal((await call(4)).games[0].team,'새 훈련')
 })
+
+test('감독은 전체 선수 포지션 수정 가능, 소유자 권한 및 생년월일 보호',async()=>{
+ let state
+ const store={async getWithMetadata(){return structuredClone(state)},async setJSON(k,data){state={data:structuredClone(data),etag:crypto.randomUUID()};return {modified:true}}}
+ async function call(id,a,status=200){
+  const r=await serve(store,String(id),'0',a)
+  assert.equal(r.status,status);return r.json()
+ }
+ for(let i=0;i<5;i++){
+  await call(i,{op:'profile',data:{n:'선수'+i,num:i,p:0,q:9,e:0,hand:0,born:'1990-01-02',school:'',role:0}})
+  if(i)await call(0,{op:'approve',id:i+1,rev:1,role:i%4})
+ }
+ for(const slot of [0,2,3,4]){
+  const player=(await call(1)).players[slot]
+  assert.equal(player.born,undefined)
+  const body={op:'profile',slot,rev:player.rev,data:{...player,p:5,q:3,born:''}}
+  for(const i of [2,3,4])if(i!==slot)await call(i,body,403)
+  if(slot===0)await call(1,{...body,data:{...body.data,role:1}},403)
+  await call(1,body)
+  await call(1,body,409)
+  const revised=(await call(0)).players[slot]
+  assert.deepEqual([revised.p,revised.q,revised.born,revised.role],[5,3,'1990-01-02',player.role])
+ }
+})
