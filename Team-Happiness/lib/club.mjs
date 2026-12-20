@@ -15,7 +15,8 @@ export async function serve(store,uid,ownerUID,a,photoId){
  const {members,games}=db,me=members.find(m=>m.uid===uid)
  const roster=members.filter(m=>m.status==='active').sort((a,b)=>a.slot-b.slot)
  const size=roster.length,owner=uid===ownerUID,active=me?.status==='active'
- const manager=owner||active&&me.role===1,coach=manager||active&&me.role===2,staff=coach||active&&me.role===3
+ const director=active&&me.role===1
+ const manager=owner||director,coach=manager||active&&me.role===2,staff=coach||active&&me.role===3
  const common={owner,manager,state:me?.status||'new'}
  if(photoId){
    if(!active||!roster.some(m=>m.photo===photoId))return deny()
@@ -30,7 +31,7 @@ export async function serve(store,uid,ownerUID,a,photoId){
     return p
    })
    for(const x of games){
-    if(!staff&&!x.pub){x.line=[];x.dh=false;delete x.slots;delete x.bench;x.guests=Object.fromEntries(Object.entries(x.guests||{}).filter(([id])=>x.records[id]||x.plays[id]))}
+    if(!director&&!x.pub){x.line=[];x.dh=false;delete x.slots;delete x.bench;x.guests=Object.fromEntries(Object.entries(x.guests||{}).filter(([id])=>x.records[id]||x.plays[id]))}
     if(!staff)x.notes={[me.slot]:x.notes[me.slot]||''}
    }
    return json({...common,players,waiting,games,me:me.slot,bank:db.bank})
@@ -72,8 +73,13 @@ export async function serve(store,uid,ownerUID,a,photoId){
    m.rev++
  }else if(a.op==='bank'&&(manager||me.role===3)){
    db.bank=z.object({bank:name,owner:name,no:z.string().regex(/^[0-9][0-9 -]{2,35}$/)}).nullable().parse(a.data)
+ }else if(a.op==='deleteEvent'&&manager){
+   const index=games.findIndex(x=>x.id===a.id)
+   if(index<0||games[index].rev!==a.rev)return conflict()
+   db.lastEventId=games.reduce((max,x)=>Math.max(max,x.id),db.lastEventId||0)
+   games.splice(index,1)
  }else if(a.op==='create'&&staff){
-   result.id=games.length+1
+   result.id=db.lastEventId=games.reduce((max,x)=>Math.max(max,x.id),db.lastEventId||0)+1
    games.push({...event.parse(a.data),id:result.id,rev:0,votes:{},notes:{},records:{},line:[],subs:[],plays:{}})
  }else{
    const x=games.find(r=>r.id===a.id),v=a.data
@@ -95,7 +101,7 @@ export async function serve(store,uid,ownerUID,a,photoId){
  const b=rec.b,p=rec.p
  if(!b&&!p||b&&b[1]+b[2]+b[3]+b[4]+b[8]>b[0]||p&&p[5]>p[4])return fail('기록을 확인하세요.')
  x.records[i]=rec
- }else if(a.op==='line'&&staff&&!x.subs.length){
+ }else if(a.op==='line'&&director&&!x.subs.length){
  const limit=v.dh?10:9
  const guests=z.record(z.string().regex(/^-[1-9]\d{0,7}$/),name.max(24)).parse(v.guests||{})
  const ref=z.number().int().refine(i=>i>=0?i<size:Object.hasOwn(guests,String(i)))
