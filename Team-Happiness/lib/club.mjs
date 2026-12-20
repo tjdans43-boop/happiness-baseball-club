@@ -103,18 +103,23 @@ export async function serve(store,uid,ownerUID,a,photoId){
  if(!b&&!p||b&&b[1]+b[2]+b[3]+b[4]+b[8]>b[0]||p&&p[5]>p[4])return fail('기록을 확인하세요.')
  x.records[i]=rec
  }else if(a.op==='line'&&director&&!x.subs.length){
- const limit=v.dh?10:9
+ const minimum=v.dh?10:9
  const guests=z.record(z.string().regex(/^-[1-9]\d{0,7}$/),name.max(24)).parse(v.guests||{})
  const ref=z.number().int().refine(i=>i>=0?i<size:Object.hasOwn(guests,String(i)))
- const slots=z.array(z.tuple([ref.nullable(),nat.max(limit-1)])).length(limit).parse(v.slots)
+ const slots=z.array(z.tuple([ref.nullable(),nat.max(9)])).min(minimum).parse(v.slots)
+ const limit=slots.length
+ if(x.kind!==1&&limit!==minimum)return fail('연습경기에서만 타순을 늘릴 수 있습니다.')
+ const defense=slots.filter(([,k])=>k!==9)
+ if(defense.length!==9||new Set(defense.map(r=>r[1])).size!==9)return fail('수비 포지션은 각각 한 명씩 배치해 주세요.')
  const line=slots.filter(r=>r[0]!=null)
  const bench=z.array(ref).max(200).parse(v.bench||[])
  const ids=[...line.map(r=>r[0]),...bench]
- if(v.pub&&line.length!==limit||new Set(ids).size!==ids.length||new Set(slots.map(r=>r[1])).size!==limit||v.dh&&slots[9][1]!==0)return fail('중복 또는 빈 자리가 있습니다.')
+ if(v.pub&&line.length!==limit||new Set(ids).size!==ids.length||v.dh&&slots[limit-1][1]!==0)return fail('중복 또는 빈 자리가 있습니다.')
  for(const [key,value] of Object.entries(x.guests||{}))if(x.records[key]||x.plays[key])guests[key]=String(value)
  Object.assign(x,{line,slots,guests,bench,dh:!!v.dh,pub:!!v.pub})
  }else if(a.op==='subs'&&coach&&x.pub){
  x.subs=z.array(z.object({slot:nat.max(x.line.length-1),out:participant,id:participant,inning:nat.min(1).max(20),half:nat.max(1),kind:nat.max(3),k:nat.max(9)})).max(100).parse(v)
+ if(x.dh&&x.subs.some(r=>r.slot===x.line.length-1&&r.k!==0))return fail('타순 밖의 선발 투수는 투수로 교체해 주세요.')
  }else if(a.op==='plays'&&coach){
  x.plays=z.record(z.string().regex(/^-?\d+$/),z.record(z.string().regex(/^\d+$/),text)).parse(v.plays)
  if(v.board)x.board=z.array(z.array(count).max(20)).length(2).parse(v.board)

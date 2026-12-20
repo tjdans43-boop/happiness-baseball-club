@@ -101,3 +101,29 @@ test('감독은 전체 선수 포지션 수정 가능, 소유자 권한 및 생�
   assert.deepEqual([revised.p,revised.q,revised.born,revised.role],[5,3,'1990-01-02',player.role])
  }
 })
+
+test('연습경기 12번 이상, 투수 타격, 복수 DH, 교체 및 리그 제한',async()=>{
+ let state
+ const store={async getWithMetadata(){return structuredClone(state)},async setJSON(k,data){state={data:structuredClone(data),etag:crypto.randomUUID()};return {modified:true}}}
+ async function call(a,status=200){
+  const r=await serve(store,'coach','coach',a)
+  assert.equal(r.status,status);return r.json()
+ }
+ await call({op:'profile',data:{n:'감독',num:7,p:0,q:9,e:0,hand:0,born:'',school:'',role:1}})
+ for(const kind of [1,0])await call({op:'create',data:{kind,team:'팀',date:'2027-01-01',time:'09:00',place:'천안',info:''}})
+ const guests=Object.fromEntries(Array.from({length:25},(_,j)=>[-j-1,'선수'+j]))
+ const slots=Array.from({length:12},(_,j)=>[-j-1,Math.min(j,9)])
+ const req={op:'line',id:1,rev:0,data:{slots,guests,dh:false,pub:false}}
+ await call({...req,id:2},400)
+ await call(req)
+ req.rev++;req.data.pub=true
+ slots[1][1]=0;await call(req,400);slots[1][1]=1
+ await call(req)
+ assert.deepEqual((await call()).games[0].line,slots)
+ req.rev++;slots[0][1]=9;slots.push([-13,0]);req.data.dh=true
+ await call(req)
+ assert.equal((await call()).games[0].line.filter(r=>r[1]===9).length,4)
+ req.rev++;slots.splice(12,0,[-14,9],[-15,9]);await call(req)
+ const sub={op:'subs',id:1,rev:4,data:[{slot:14,out:-13,id:-16,inning:2,half:0,kind:0,k:9}]}
+ await call(sub,400);sub.data[0].slot=9;sub.data[0].out=-10;await call(sub)
+})

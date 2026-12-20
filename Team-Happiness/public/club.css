@@ -58,3 +58,8 @@
 @media(max-width:380px){.posPair{font-size:12px;gap:4px}.posPair b{font-size:11px;padding:1px 2px}}
 .benchnames>span{display:inline-block;max-width:100%;overflow-wrap:anywhere;margin-right:4px}
 .bathead span:nth-child(2){white-space:nowrap;letter-spacing:-1px}
+.batrow:not(.bathead){grid-template-columns:minmax(2ch,max-content) 26px minmax(0,1fr) 27px}
+@container(max-width:460px){
+ .batrow:not(.bathead),.batrow.bathead{grid-template-columns:15px 18px minmax(0,1fr) 18px}
+ .batrow b{white-space:nowrap;font-size:11px}
+}
