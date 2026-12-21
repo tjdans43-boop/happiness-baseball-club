@@ -5,7 +5,7 @@ const fail=(error,status=400)=>json({error},status)
 const nat=z.number().int().min(0),small=nat.max(999),text=z.string().trim().max(150),name=text.min(1)
 const profile=z.object({n:name.max(16),num:nat.max(99),p:nat.max(9),q:nat.max(9),e:nat.max(2),hand:nat.max(5),born:z.string().regex(/^(\d{4}-\d\d-\d\d)?$/),school:text.max(32),role:nat.max(3)})
 const event=z.object({kind:nat.max(2),team:name,date:z.string().regex(/^\d{4}-\d\d-\d\d$/),time:z.string().regex(/^\d\d:\d\d$/),place:name,info:text})
-const record=z.object({b:z.array(small).length(12).nullable(),p:z.array(small).length(7).nullable(),ok:z.boolean()})
+const record=z.object({b:z.array(small).length(12).nullable(),p:z.array(small).min(7).max(8).nullable(),ok:z.boolean()})
 const count=z.union([small,z.string().regex(/^(–|\d{1,3})$/)])
 const conflict=()=>fail( '다른 팀원이 먼저 저장했습니다. 새로고침 후 다시 시도하세요.',409)
 const deny=()=>fail('이 작업에 대한 권한이 없습니다.',403)
@@ -22,6 +22,7 @@ function removeMembership(games,m,purge){
   }
   if(purge){
    delete x.records[i];delete x.plays[i]
+   if(x.decisions)delete x.decisions[i]
    if(x.mom===i)delete x.mom
    for(const key of ['win','loss'])if(x[key]?.trim()===m.profile.n)x[key]=''
   }
@@ -162,7 +163,7 @@ export async function serve(store,uid,ownerUID,a,photoId){
  const rec=record.parse(v)
  if(!coach)rec.ok=false
  const b=rec.b,p=rec.p
- if(!b&&!p||b&&b[1]+b[2]+b[3]+b[4]+b[8]>b[0]||p&&p[5]>p[4])return fail('기록을 확인하세요.')
+ if(!b&&!p||b&&b[1]+b[2]+b[3]+b[4]+b[8]>b[0]||p&&(p[5]>p[4]||(p[7]||0)>p[1]))return fail('기록을 확인하세요.')
  if(derive(x.plays[i]).b){
   if(b)return fail('타자 기록은 이닝별 경기 기록에서 수정하세요.')
   const prior=x.records[i]
@@ -199,6 +200,20 @@ export async function serve(store,uid,ownerUID,a,photoId){
   delete x.plays[i][inning]
   if(!Object.keys(x.plays[i]).length)delete x.plays[i]
  }
+ }else if(a.op==='decision'&&staff){
+  const id=participant.parse(a.slot),d=nat.max(4).parse(v)
+  if(!x.score||!x.records[id]?.p)return fail('경기 종료 후 투수 기록을 먼저 입력하세요.')
+  const [us,them]=x.score
+  if(d&&(d===2?us>=them:us<=them))return fail('경기 결과와 맞지 않는 투수 결정입니다.')
+  x.decisions??={}
+  if(d&&d!==3&&Object.entries(x.decisions).some(([k,val])=>+k!==id&&val===d))return fail('기존 투수의 결정을 먼저 해제하세요.')
+  if(d)x.decisions[id]=d
+  else delete x.decisions[id]
+ }else if(a.op==='shrinkBoard'&&staff){
+  const n=Math.max(x.board?.[0]?.length||7,x.board?.[1]?.length||0,...x.subs.map(r=>r.inning),...Object.values(x.plays).flatMap(row=>Object.keys(row).map(Number)))
+  if(n!==v||n<=1)return fail('삭제할 마지막 이닝을 확인하세요.')
+  if(x.subs.some(r=>r.inning>=n)||Object.values(x.plays).some(row=>row[n])||x.board?.some(row=>Number(row[n-1])>0))return fail('마지막 이닝의 득점, 교체 또는 타석 기록을 먼저 수정하세요.')
+  x.board=[0,1].map(i=>Array.from({length:n-1},(_,j)=>x.board?.[i]?.[j]??'–'))
  }else if(a.op==='extendBoard'&&staff){
  x.board??=[[],[]]
  const n=nat.min(1).max(20).parse(v)
@@ -207,8 +222,14 @@ export async function serve(store,uid,ownerUID,a,photoId){
  x.plays=z.record(z.string().regex(/^-?\d+$/),z.record(z.string().regex(/^\d+$/),text)).parse(v.plays)
  for(const key of Object.keys(x.plays))if(+key>=0&&roster[+key]?.status==='deleted')return deny()
  if(v.board)x.board=z.array(z.array(count).max(20)).length(2).parse(v.board)
- }else if(a.op==='score'&&staff){
- Object.assign(x,z.object({score:z.array(small).length(2),board:z.array(z.array(count).max(20)).length(2),away:nat.max(1),err:count,other:z.array(count).length(6),win:text,loss:text}).parse(v))
+ }else if((a.op==='score'||a.op==='liveScore')&&staff){
+ const live=a.op==='liveScore'
+ if(live&&x.score)return fail('종료된 경기입니다.')
+ const totals=z.array(small).length(2).parse(v.score)
+ if(!live&&x.score&&Math.sign(x.score[0]-x.score[1])!==Math.sign(totals[0]-totals[1])&&Object.keys(x.decisions||{}).length)return fail('승패 변경 전 투수 결정을 해제하세요.')
+ if(live)x.liveScore=totals
+ else {x.score=totals;delete x.liveScore}
+ Object.assign(x,z.object({board:z.array(z.array(count).max(20)).length(2),away:nat.max(1),err:count,other:z.array(count).length(6),win:text,loss:text}).parse(v))
  }else return deny()
  }
    x.rev++

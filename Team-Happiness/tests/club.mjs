@@ -229,3 +229,55 @@ test('MOM은 경기 종료 후 감독만 선정·변경·취소, 0번 슬롯도 
  await call(1,{...mom,rev:3,data:2});await call(1,{...mom,rev:4,data:null})
  assert.equal((await call(4)).games[0].mom,undefined)
 })
+
+test('V10 그라운드 홈런과 수비별 아웃',()=>{
+ const r=parseCell('그라운드 홈런, 1땅, 2땅, 3땅, 좌플, 중플, 우플, 희플')
+ assert.deepEqual(r.unknown,[])
+ assert.deepEqual(r.b,[7,0,0,0,1,1,0,0,0,0,1,1])
+})
+test('V10 진행 점수와 종료 권한, 이닝 보호, 투수 결정',async()=>{
+ let state
+ const store={async getWithMetadata(){return structuredClone(state)},async setJSON(k,data){state={data:structuredClone(data),etag:crypto.randomUUID()};return {modified:true}}}
+ async function call(id,a,status=200){const r=await serve(store,String(id),'0',a);const d=await r.json();assert.equal(r.status,status,JSON.stringify(d));return d}
+ for(let i=0;i<5;i++){
+  await call(i,{op:'profile',data:{n:'선수'+i,num:i,p:0,q:9,e:0,hand:0,born:'',school:'',role:0}})
+  if(i)await call(0,{op:'approve',id:i+1,rev:1,role:i%4})
+ }
+ for(const kind of [1,2])await call(0,{op:'create',data:{kind,team:'경기',date:'2026-12-20',time:'10:00',place:'구장',info:''}})
+
+ let rev=0
+ async function act(id,op,data,status=200,slot=0){
+  await call(id,{op,id:1,rev,data,slot,inning:7},status)
+  if(status===200)rev++
+ }
+ const data={score:[3,1],board:[['3'],['1']].map(r=>r.concat(Array(6).fill('–'))),away:0,err:0,other:Array(6).fill(0),win:'',loss:''}
+ for(let i=0;i<4;i++)await act(i,'liveScore',data)
+ await act(4,'liveScore',data,403)
+ const game=(await call(4)).games[0]
+ assert.deepEqual(game.liveScore,[3,1])
+ assert.equal(game.score,undefined)
+ await act(3,'extendBoard',8)
+ await act(4,'shrinkBoard',8,403)
+ await act(3,'shrinkBoard',8)
+ await act(3,'playCell','그라운드 홈런')
+ await act(3,'shrinkBoard',7,400)
+ await act(3,'playCell','')
+ await act(3,'shrinkBoard',7)
+ assert.equal((await call(4)).games[0].board[0].length,6)
+ await act(1,'record',{b:null,p:[6,2,0,4,1,1,0,1],ok:true})
+ await act(1,'decision',1,400)
+ for(let i=0;i<4;i++)await act(i,'score',data)
+ await act(4,'score',data,403)
+ await act(3,'liveScore',data,400)
+ await act(4,'decision',1,403)
+ await act(2,'decision',2,400)
+ for(const d of [1,3,4,0,1])await act(3,'decision',d)
+ const final=(await call(4)).games[0]
+ assert.equal(final.liveScore,undefined)
+ assert.equal(final.decisions[0],1)
+ assert.equal(final.records[0].p[7],1)
+ await act(3,'score',{...data,score:[0,1]},400)
+ await act(3,'decision',0)
+ await act(3,'score',{...data,score:[0,1]})
+ await act(3,'decision',2)
+})
