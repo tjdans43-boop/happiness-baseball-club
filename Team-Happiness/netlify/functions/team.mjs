@@ -10,7 +10,7 @@ export default async function team(req){
  const url=new URL(req.url)
  const projectId=process.env.CLUB_PROJECT_ID?.trim(),apiKey=process.env.CLUB_API_KEY?.trim(),owner=process.env.CLUB_OWNER_UID?.trim()
  if(!projectId||!apiKey)return reply({error:'Netlify에서 CLUB_PROJECT_ID와 CLUB_API_KEY를 설정하고 다시 배포해 주세요.'},503)
- if(req.method==='GET'&&url.searchParams.has('config'))return reply({projectId,apiKey,authDomain:projectId+'.firebaseapp.com'})
+ if(req.method==='GET'&&url.searchParams.has('config'))return Response.json({projectId,apiKey,authDomain:projectId+'.firebaseapp.com'},{headers:{'Cache-Control':'private, max-age=300'}})
  if(!['GET','POST'].includes(req.method))return reply({error:'지원하지 않는 요청입니다.'},405)
  let user
  try{

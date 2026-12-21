@@ -6,6 +6,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#ffffff">
+<link rel="preload" href="club.css" as="style">
+<link rel="preload" href="logo.webp" as="image">
+<script>window.clubConfigRequest=fetch('/api/team?config=1').catch(()=>null)</script>
+<script defer src="login.bundle.js"></script><script defer src="app.js"></script>
 <script>
 if (navigator.standalone === true || matchMedia('(display-mode: standalone) and (pointer: coarse)').matches) {
   document.documentElement.classList.add('mobile-home')
@@ -63,4 +67,4 @@ if (navigator.standalone === true || matchMedia('(display-mode: standalone) and 
 <p>우리 팀의 경기 기록과 추억을 차곡차곡 쌓아갈 수 있도록 많은 이용 부탁드립니다!</p>
 <p>사용하시면서 불편한 점이나 추가했으면 하는 기능이 있다면 언제든 편하게 말씀해 주세요. 지속적으로 업데이트하겠습니다.</p>
 <b class="pink">Team Happiness ⚾🩷</b></div></template>
-<main></main><dialog id="pop"></dialog><div hidden class="dark" id="toast"></div><article class="print"></article><script src="login.bundle.js"></script><script src="app.js"></script></html>
+<main><section aria-busy="true" role="status" class="box" style="max-width:540px;margin:4vh auto;text-align:center"><img src="logo.webp" alt="Team Happiness" width="108" height="92" style="object-fit:contain"><h2>천안 해피니스 야구단</h2><p class="muted mt">최신 일정을 확인하고 있어요.</p></section></main><dialog id="pop"></dialog><div hidden class="dark" id="toast"></div><article class="print"></article></html>

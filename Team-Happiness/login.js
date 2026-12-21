@@ -3,7 +3,7 @@ import {getAuth, GoogleAuthProvider, signInWithPopup, signOut, browserLocalPersi
 let auth, initial
 const photos=new Map()
 async function init(){
- const res=await fetch('/api/team?config=1',{cache:'no-store'})
+ const res=await window.clubConfigRequest||await fetch('/api/team?config=1')
  if(!res.headers.get('content-type')?.includes('application/json'))throw Error('Netlify 서버 연결을 확인해 주세요.')
  const config=await res.json()
  if(config.error)throw Error(config.error)
@@ -36,17 +36,56 @@ async function api(path,body,retry=true){
 window.clubRequest=async body=>{
  await (ready??=init())
  if(!auth.currentUser)return {signin:true}
- if(body?.op==='profile'&&body.data.img&&[...photos.values()].includes(body.data.img))delete body.data.img
  const d=await api('',body)
  if(d.players){
- const queue=d.players.filter(p=>p.photoId)
- await Promise.all(Array.from({length:4},async()=>{
- while(queue.length){
- const p=queue.shift(),k=p.photoId
- if(!photos.has(k))photos.set(k,(await api('?photo='+encodeURIComponent(k))).img)
- p.img=photos.get(k)
- }
- }))
- }
+  const active=new Set(d.players.map(p=>p.photoId).filter(Boolean))
+  for(const key of photos.keys())if(!active.has(key))photos.delete(key)
+ }else if(!body)photos.clear()
  return d
 }
+
+// A page-local cache only. Share a request when several views show the same player.
+const waiting=new Set()
+let inflight=0
+function paintPhoto(el,img){
+ if(!el.isConnected||!img?.startsWith('data:image/jpeg;base64,'))return
+ const image=new Image()
+ image.alt=''
+ image.className=el.className
+ image.onload=()=>{if(el.isConnected)el.replaceWith(image)}
+ image.src=img
+}
+function pump(){
+ while(inflight<4&&waiting.size){
+  const el=waiting.values().next().value
+  waiting.delete(el)
+  if(!el.isConnected)continue
+  const key=el.dataset.id
+  let task=photos.get(key)
+  if(!task){
+   inflight++
+   task=api('?photo='+encodeURIComponent(key)).then(d=>d.img).catch(()=>null).finally(()=>{inflight--;pump()})
+   photos.set(key,task)
+  }
+  task.then(img=>{
+   if(photos.get(key)!==task)return
+   if(img)paintPhoto(el,img)
+   else photos.delete(key)
+  })
+ }
+}
+function enqueue(el){
+ observer?.unobserve(el)
+ waiting.add(el)
+ pump()
+}
+const observer=window.IntersectionObserver?new IntersectionObserver(entries=>{
+ for(const e of entries)if(e.isIntersecting)enqueue(e.target)
+},{rootMargin:'140px'}):null
+customElements.define('club-photo',class extends HTMLElement{
+ connectedCallback(){
+  if(observer&&!photos.has(this.dataset.id))observer.observe(this)
+  else enqueue(this)
+ }
+ disconnectedCallback(){observer?.unobserve(this);waiting.delete(this)}
+})

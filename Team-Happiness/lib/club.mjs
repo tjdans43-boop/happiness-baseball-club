@@ -146,6 +146,10 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
  const previous=await store.getWithMetadata('club',{type:'json'})
  const db=previous?.data??{members:[],games:[],bank:null}
  const {members,games}=db
+ if(photoId){
+  if(!members.some(m=>m.uid===uid&&playing(m))||!members.some(m=>playing(m)&&m.photo===photoId))return deny()
+  return json({img:await store.get('photos/'+photoId)})
+ }
  for(const game of games)if(game.kind!==2)upgradeRecords(game)
  const me=members.find(m=>m.uid===uid)
  const roster=members.filter(m=>Number.isInteger(m.slot)).sort((a,b)=>a.slot-b.slot)
@@ -153,10 +157,6 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
  const director=active&&me.role===1
  const manager=owner||director,coach=manager||active&&me.role===2,staff=coach||active&&me.role===3
  const common={owner,manager,state:me?.status||'new'}
- if(photoId){
-   if(!active||!roster.some(m=>playing(m)&&m.photo===photoId))return deny()
-   return json({img:await store.get('photos/'+photoId)})
- }
  if(a===undefined){
    if(me?.status==='retired')return json(common)
    if(!active)return json({...common,requested:me?{...me.profile,img:me.photo?await store.get('photos/'+me.photo):''}:null})
