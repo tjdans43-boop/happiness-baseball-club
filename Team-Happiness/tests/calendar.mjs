@@ -1,0 +1,16 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import vm from 'node:vm'
+test('달력 월 이동, 윤년, 한국 날짜, 같은 날 시간순, 빈 달',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8')
+ const ctx=vm.createContext({Date:class extends Date{static now(){return Date.parse('2027-12-31T15:00:00Z')}},G:[{date:'2028-01-02',time:'14:00'},{date:'2028-01-02',time:'09:00'}],staff:false,gi:0,render(){}})
+ const run=s=>vm.runInContext(s,ctx)
+ run(src.split('\n')[0]+'\n'+src.split('\n')[1]+'\n'+src.match(/const avatar=.*$/m)[0]+'\n'+src.slice(src.indexOf("let calDate="),src.indexOf('function games(){')))
+ assert.equal(run('koreaToday()'),'2028-01-01')
+ assert.equal(run("monthFocus('2028-01')"),'2028-01-02')
+ assert.equal(run('list()[0][1]'),1)
+ assert.equal(run("calendarDay('2027-12-09');turnMonth(1);calDate"),'2028-01-02')
+ assert.equal(run("turnMonth(1);calDate"),'2028-02-01')
+ assert.equal(run("calendarCard()").match(/aria-pressed/g).length,29)
+})

@@ -116,3 +116,37 @@
 .pendingItem{width:100%;text-align:left;display:flex;justify-content:space-between;gap:10px;padding:13px 0;border-top:1px solid #f0e7eb;margin-top:8px}
 .pendingItem small{display:block;color:#766c74;font-weight:400}
 .pendingItem strong{color:#c71c57;white-space:nowrap}
+
+.calendar,.calGrid,.calendar+.grid,.calendar+.grid>*{min-width:0}
+.calendar+.grid .list{overflow-wrap:anywhere;text-align:left}
+.calNav,.calKey,.calPick{display:flex;align-items:center;gap:10px}
+.calNav button,.calToday{background:#f7f4f6;border-radius:11px;min-width:38px;height:38px}
+.calToday{padding:0 16px;color:#b61550;font-size:14px}
+.calNav h2{font-size:21px;font-variant-numeric:tabular-nums}
+.calKey{margin:12px 0;gap:16px;font-size:13px;color:#5e535d}
+.calKey b:before{content:'';display:inline-block;width:9px;height:9px;background:#da1c60;border-radius:50%;margin-right:6px}
+.calKey b+b:before{background:#147e77}
+.calGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;color:#4b414a;font-size:14px}
+.calGrid strong{background:#faf7f9;padding:7px 0}
+.calGrid>*:nth-child(7n+1){color:#cb2158}
+.calGrid>*:nth-child(7n){color:#3666b6}
+.calGrid button,.calGrid>span{border-top:1px solid #f1ebef;min-height:82px;display:flex;flex-direction:column;justify-content:start;gap:2px;padding:4px 3px}
+.calGrid button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #d71960;border-radius:10px;background:#fff6f9}
+.calGrid button b{width:26px;line-height:26px;border-radius:50%}
+.calGrid [aria-current] b{color:white;background:#302432}
+.calMark{display:block;font-size:13px;line-height:20px;width:100%;border-radius:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 3px}
+.c0{background:#ffe1ec;color:#ab1048}
+.c1{background:#dcf5f0;color:#096a60}
+.calPick{flex-wrap:wrap}
+.calPick button{font-size:14px;overflow-wrap:anywhere;background:white;padding:11px;border-radius:12px;border:1px solid #eee5eb}
+.calPick .selected{background:#302432;color:white}
+@media(max-width:760px){
+section.calendar{padding:14px 9px}
+.calendar>.row,.calKey,.calendar>.split{margin-inline:5px}
+.calNav{gap:6px}.calNav h2{font-size:18px}
+.calGrid button,.calGrid>span{min-height:58px;padding:3px 2px}
+.calGrid strong{font-size:12px}
+.calMark span{display:none}.calMark{font-size:11px;padding:0;line-height:17px}
+.calGrid button b{line-height:23px;width:23px;font-size:13px}
+.calendar+.grid{grid-template-columns:minmax(0,1fr)}
+}

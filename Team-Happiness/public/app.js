@@ -4,12 +4,13 @@ let db,D,P,G,M,page=0,gi=0,g,sub=0,type=0,filter=0,year='',timer,draft,photo
 function say(t){clearTimeout(timer);$('#toast').textContent=t;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,2700)}
 function modal(title,body){$('#pop').innerHTML=heading(title,btn(icon(7)+'<span style="font-size:14px">닫기</span>','closePop()',''))+body;$('#pop').showModal();$('#pop').scrollTop=0}
 function closePop(){$('#pop').close()}
-function go(i,j){if(page===2&&draft&&dirty&&!confirm('저장하지 않은 라인업을 닫을까요?')){render();return}if(!D||D.state!=='active')return;page=i;if(j!=null)gi=j;if(i===1&&!G[gi])gi=0;sub=filter=type=0;year='';draft=null;closePop();render();window.scrollTo(0,0)}
+function go(i,j){if(page===2&&draft&&dirty&&!confirm('저장하지 않은 라인업을 닫을까요?')){render();return}if(!D||D.state!=='active')return;page=i;if(j!=null)gi=j;if(i===1){calDate=G[j]?.date||monthFocus(koreaToday().slice(0,7));gi=j??-1}sub=filter=type=0;year='';draft=null;closePop();render();window.scrollTo(0,0)}
 const avatar=(p,cl='')=>p.img?'<img alt="" class="av '+cl+'" src="'+p.img+'">':'<span class="av '+cl+'">'+p.num+'</span>',who=i=>i<0?esc(P[i].n):P[i].num+' '+esc(P[i].n),day=x=>x.date.slice(5).replace('-','.')+' ('+'일월화수목금토'[new Date(x.date+'T12:00').getDay()]+')',match=x=>day(x)+' '+x.time+' · '+esc(x.team),list=()=>G.map((x,i)=>[x,i]).sort((a,b)=>(a[0].date+a[0].time).localeCompare(b[0].date+b[0].time)),next=()=>list().find(([x])=>x.kind!==2&&!x.score)?.[1]??G.findIndex(x=>x.kind!==2)
 function render(){
-if(page===0||([2,5].includes(page)&&G[gi]?.kind===2))gi=next();g=G[gi];registerGuests(g?.guests);$('nav').innerHTML=join(menu.map((n,i)=>btn(icon(i)+n,'go('+i+')',(page===5?1:page)===i?'on':'')));$('#who').innerHTML=avatar(P[M])+esc(P[M].n)+' <small>⌄</small>'
+if(page===1&&G[gi]?.date!==calDate)gi=list().find(([x])=>x.date===calDate)?.[1]??-1
+if(page===0||(!G[gi]&&[2,5].includes(page))||([2,5].includes(page)&&G[gi]?.kind===2))gi=next();g=G[gi];registerGuests(g?.guests);$('nav').innerHTML=join(menu.map((n,i)=>btn(icon(i)+n,'go('+i+')',(page===5?1:page)===i?'on':'')));$('#who').innerHTML=avatar(P[M])+esc(P[M].n)+' <small>⌄</small>'
 let none=!G.some(x=>x.kind!==2)
-$('main').innerHTML=guestBanner()+(D.manager&&D.waiting.length?box(heading('가입 신청 '+D.waiting.length+'건',btn('검토하기','review()','btn primary')))+'<br>':'')+((none&&[0,2,5].includes(page)||page===1&&!G.length)?welcome():[home,games,lineup,records,roster,boxScore][page]())+'<footer>HAPPINESS BASEBALL CLUB　·　배방야구연합회<br>'+btn('최신 정보 불러오기','syncTeam()','pink')+'</footer>'
+$('main').innerHTML=guestBanner()+(D.manager&&D.waiting.length?box(heading('가입 신청 '+D.waiting.length+'건',btn('검토하기','review()','btn primary')))+'<br>':'')+((none&&[0,2,5].includes(page))?welcome():[home,games,lineup,records,roster,boxScore][page]())+'<footer>HAPPINESS BASEBALL CLUB　·　배방야구연합회<br>'+btn('최신 정보 불러오기','syncTeam()','pink')+'</footer>'
 hideActions()
 }
 function home(){let a=G.filter(x=>x.score),w=a.filter(x=>x.score[0]>x.score[1]).length,l=a.filter(x=>x.score[0]<x.score[1]).length
@@ -568,10 +569,52 @@ function gameRow([x,i]){
  const t=x.kind===2
  return btn('<span style="text-align:left"><small>'+day(x)+'　'+x.time+'</small><br>'+(t?'훈련 · ':'vs ')+esc(x.team)+'</span><span class="chip">'+(t?(x.att?'출석 '+x.att.filter(Boolean).length+'명':'투표 중'):x.score?x.score.join(' : '):types[x.kind])+'</span>','go(1,'+i+')','row wide list')
 }
+let calDate=''
+const koreaToday=()=>new Date(Date.now()+32400000).toISOString().slice(0,10)
+function monthFocus(month){
+ const rows=list().filter(([x])=>x.date.startsWith(month)),today=koreaToday()
+ return (rows.find(([x])=>x.date>=today)||rows.at(-1))?.[0].date||(today.startsWith(month)?today:month+'-01')
+}
+function calendarDay(date,index){
+ calDate=date
+ gi=index??-1
+ render()
+}
+function turnMonth(step){
+ const [y,m]=calDate.split('-').map(Number)
+ calendarDay(step?monthFocus(new Date(Date.UTC(y,m-1+step,1)).toISOString().slice(0,7)):koreaToday())
+}
+function calendarCard(){
+ const [y,m]=calDate.split('-').map(Number),month=calDate.slice(0,7),today=koreaToday()
+ const first=new Date(Date.UTC(y,m-1,1)).getUTCDay(),end=new Date(Date.UTC(y,m,0)).getUTCDate()
+ const rows=list().filter(([x])=>x.date.startsWith(month)),practice=rows.filter(([x])=>x.kind===2).length
+ const arrow=(n,label)=>'<button aria-label="'+label+'" onclick="turnMonth('+n+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'+(n<0?'M15 5l-7 7 7 7':'M9 5l7 7-7 7')+'"/></svg></button>'
+ let html='<div class="row"><div class="calNav">'+arrow(-1,'이전 달')+'<h2>'+y+'년 '+m+'월</h2>'+arrow(1,'다음 달')+'</div>'+btn('오늘','turnMonth(0)','calToday')+'</div>'
+ html+='<div class="calKey"><b>경기 '+(rows.length-practice)+'</b><b>훈련 '+practice+'</b></div><div class="calGrid">'+join([... '일월화수목금토'].map(w=>'<strong>'+w+'</strong>'))
+ for(let i=0;i<Math.ceil((first+end)/7)*7;i++){
+  const d=i-first+1
+  if(d<1||d>end){html+='<span></span>';continue}
+  const date=month+'-'+String(d).padStart(2,'0'),events=rows.filter(([x])=>x.date===date)
+  const labels=[0,1].map(k=>{
+   const items=events.filter(([x])=>Number(x.kind===2)===k)
+   if(!items.length)return ''
+   const title=(k?'훈련':'경기')+(items.length>1?' '+items.length:'')
+   return '<span class="calMark c'+k+'">'+title+'<span> · '+esc(items[0][0].team)+'</span></span>'
+  })
+  html+='<button aria-label="'+m+'월 '+d+'일 '+events.map(([x])=>esc(eventKind(x)+' '+x.team)).join(' ')+'" aria-pressed="'+(date===calDate)+'" '+(date===today?'aria-current="date"':'')+' onclick="calendarDay(\''+date+'\')"><b>'+d+'</b>'+join(labels)+'</button>'
+ }
+ return '<section class="box calendar">'+html+'</div>'+(staff?'<div class="split mt">'+btn(icon(9)+'경기 등록','newGame()')+btn(icon(9)+'훈련 등록','newGame(2)','btn primary')+'</div>':'')+'</section>'
+}
 function games(){
+ const same=list().filter(([x])=>x.date===calDate)
+ const choose=same.length>1?'<div class="calPick">'+join(same.map(([x,i])=>btn(x.time+' · '+(x.kind===2?'훈련 ':'vs ')+esc(x.team),'calendarDay(calDate,'+i+')',i===gi?'selected':'')))+'</div>':''
+ const detail=g?choose+eventDetails():box(heading(day({date:calDate}))+'<p class="muted mt">등록된 일정이 없어요.</p>')
+ return '<div class="stack">'+calendarCard()+'<div class="grid"><div class="stack">'+detail+'</div>'+box(heading('전체 일정')+(join(list().map(gameRow))||'<p class="muted mt">등록된 일정이 없어요.</p>'))+'</div></div>'
+}
+function eventDetails(){
  let t=g.kind===2
  let actions=t?'<div class="split mt">'+(!g.att?btn('실제 출석','attend()'):'')+btn('훈련 출석부','practiceStats()')+'</div>':'<div class="split mt">'+btn('라인업','go(2)')+btn('실제 출석','attend()')+btn(g.score?'결과 수정':'경기 종료','score()')+'</div>'
- return '<div class="grid"><div class="stack">'+box(heading('경기·훈련 일정')+'<div class="split mt">'+btn(icon(9)+'경기 등록','newGame()')+btn(icon(9)+'훈련 등록','newGame(2)','btn primary')+'</div><div class="mt">'+eventSelect('changeGame')+'</div><p class="chip mt">'+eventKind(g)+'</p><h2 class="mt">'+(t?'':'Happiness vs ')+esc(g.team)+'</h2><p>'+day(g)+' '+g.time+' · '+esc(g.place)+'</p><p class="muted">'+esc(g.info)+'</p>'+actions+(staff&&!g.score&&!g.att?btn('일정 수정','editSchedule()','btn wide mt'):'')+(D.manager?btn(t?'훈련 삭제':'경기 삭제','confirmDeleteEvent()','btn wide mt pink'):'') )+voteBox()+(!t&&!g.score?box(scoreLink()):'')+'</div>'+box(heading('전체 일정')+join(list().map(gameRow)))+'</div>'
+ return box('<p class="chip">'+eventKind(g)+'</p><h2 class="mt">'+(t?'':'Happiness vs ')+esc(g.team)+'</h2><p>'+day(g)+' '+g.time+' · '+esc(g.place)+'</p><p class="muted">'+esc(g.info)+'</p>'+actions+(staff&&!g.score&&!g.att?btn('일정 수정','editSchedule()','btn wide mt'):'')+(D.manager?btn(t?'훈련 삭제':'경기 삭제','confirmDeleteEvent()','btn wide mt pink'):'') )+voteBox()+(!t&&!g.score?box(scoreLink()):'')
 }
 function confirmDeleteEvent(){
  if(!D.manager||!g||busy)return
@@ -582,9 +625,9 @@ function confirmDeleteEvent(){
 }
 function newGame(kind=0){
  const t=kind===2
- const dt=new Date(),date=new Date(dt.getTime()+32400000).toISOString().slice(0,10)
+ const date=page===1?calDate:koreaToday()
  modal(t?'팀 훈련 등록':'경기 등록',form((t?'<div class="full">'+inp('훈련명','team','팀 정기 훈련')+'</div>':choice('경기 종류','kind',[leagueName+' 리그','연습경기'],0)+inp('상대 팀','team'))+inp('날짜','date',date,'date')+inp('시작 시간','time',t?'19:00':'09:00','time')+'<div class="full">'+inp(t?'훈련 장소':'경기장','place')+'</div><div class="full">'+inp(t?'훈련 내용 · 준비물 (선택)':'전달 사항 (선택)','info','','text','maxlength=140')+'</div>','등록하고 투표 열기'))
- bind(x=>send({op:'create',data:{...x,kind:t?2:+x.kind}},'투표를 열었습니다',r=>{page=1;gi=G.findIndex(x=>x.id===r.id)}))}
+ bind(x=>send({op:'create',data:{...x,kind:t?2:+x.kind}},'투표를 열었습니다',r=>{page=1;gi=G.findIndex(x=>x.id===r.id);calDate=x.date}))}
 let director=false,coach=false,staff=false,busy=false,seq=0,last=''
 function hideActions(){
  for(let el of document.querySelectorAll('main button')){
@@ -715,11 +758,11 @@ async function syncTeam(auto=false,after){
  coach=D.owner||[1,2].includes(P[M].role);staff=coach||P[M].role===3
  if(g&&[1,2,5].includes(page)){
   const selected=G.findIndex(x=>x.id===g.id)
-  if(selected<0){draft=null;page=1;gi=0}
-  else gi=selected
+  if(selected<0){calDate=g.date;draft=null;page=1;gi=-1}
+  else {gi=selected;if(page===1)calDate=G[gi].date}
  }
  if(after)after()
- if(!G[gi])gi=0
+ if(page!==1&&!G[gi])gi=0
  render()
  openPushLink()
  }catch(e){if(!auto){gate('<h2>연결을 확인해 주세요</h2><p>'+esc(e.message)+'</p>'+btn('다시 연결','location.reload()','btn wide mt'));return false}}
