@@ -15,7 +15,7 @@ hideActions()
 }
 function home(){let a=G.filter(x=>x.score),w=a.filter(x=>x.score[0]>x.score[1]).length,l=a.filter(x=>x.score[0]<x.score[1]).length
 return '<div class="grid"><div class="stack"><section class="hero"><div class="flex"><span class="chip dark">'+(g.score?'경기 종료':'다음 경기')+'</span><span class="tag">'+eventKind(g)+'</span></div><h1>Happiness<span><small>vs</small> '+esc(g.team)+'</span></h1><p>'+icon(1)+g.date.slice(0,4)+'.'+day(g)+' '+g.time+'</p><p>'+icon(5)+esc(g.place)+'</p></section>'+voteBox()+trainingCard()+recent()+box(heading('경기 일정',btn('전체 보기','go(1)','pink'))+join(list().filter(([x,i])=>i!==gi&&x.kind!==2&&!x.score).slice(0,3).map(gameRow))||'')+'</div><div class="stack">'+box(heading('선발 라인업',btn(director?'라인업 관리':'라인업 보기','go(2)','pink'))+(g.pub?diagram(g.line,g.bench||[],false):'<p class="mt muted">아직 발표 전입니다.</p>')+(g.pub&&g.line.some(r=>r[0]===M)?'<div class="mt chip wide">내 포지션　'+(outsidePitcher(g.line.findIndex(r=>r[0]===M))?'선발':(g.line.findIndex(r=>r[0]===M)+1)+'번 타자')+' · '+positions[g.line.find(r=>r[0]===M)[1]]+'</div>':''))+box(heading('팀 전적',btn('기록실','go(3)','pink'))+'<div class="mt">'+stats([['경기',a.length],['승',w],['무',a.length-w-l],['패',l],['승률',ratio(w,w+l)]])+'</div>')+box(heading('나의 기록',btn('기록 입력','recordPick()','pink'))+'<div class="mt">'+myStats(M)+'</div>')+bankCard()+'</div></div>'}
-function voteBox(){if(g.kind===2&&g.att)return box(heading('훈련 출석 확정',btn('출석 수정','attend()'))+'<p class="mt">참석 '+g.att.filter(Boolean).length+'명</p><p class="muted">'+g.att.map((v,i)=>v?who(i):'').filter(Boolean).join(' · ')+'</p><div class="split mt">'+btn('출석부','practiceStats()')+btn('참석 메모','notes()')+'</div>');if(g.score)return box(heading('경기 종료 · '+g.score.join(' : '),btn('기록 입력','record('+gi+')'))+momCard(g,true)+scoreLink())
+function voteBox(){if(g.kind===2&&g.att)return box(heading('훈련 참석 내역')+'<p class="mt">참석 '+g.att.filter(Boolean).length+'명</p><p class="muted">'+g.att.map((v,i)=>v?who(i):'').filter(Boolean).join(' · ')+'</p><div class="split mt">'+btn('출석부','practiceStats()')+btn('참석 메모','notes()')+'</div>');if(g.score)return box(heading('경기 종료 · '+g.score.join(' : '),btn('기록 입력','record('+gi+')'))+momCard(g,true)+scoreLink())
 let counts=answers.map((a,i)=>P.filter((p,j)=>!p.inactive&&(g.votes[j]??3)===i).length)
 return box(heading(g.kind===2?'훈련 참석 투표':'경기 참석 투표','<small>총 '+activeIds().length+'명</small>')+'<div class="mt split">'+join(answers.slice(0,3).map((a,i)=>btn(icon([6,7,8][i])+a,'vote('+i+')','vote '+(g.votes[M]===i?'sel':''))))+'</div><div class="bar">'+join(counts.map((n,i)=>'<div style="background:'+colors[i]+';width:'+100*n/activeIds().length+'%"></div>'))+'</div><div class="legend">'+join(counts.map((n,i)=>btn('<i class="dot" style="background:'+colors[i]+'"></i>'+answers[i]+' <b>'+n+'</b>','voters('+i+')','')))+'</div>'+namesByVote()+memoUI())}
 function vote(i){g.notes[M]=$('#memo').value.trim();g.votes[M]=i;if(!g.subs.length&&i!==0&&g.line.some(r=>r[0]===M))g.pub=false;update('vote',{vote:i,note:g.notes[M]},answers[i]+' 선택 완료')}
@@ -30,7 +30,6 @@ function field(line,edit){
 }
 function changeGame(i){go(page,i)}
 const inp=(l,k,v='',ty='text',extra='required')=>'<label>'+l+'<input name="'+k+'" type="'+ty+'" value="'+esc(v)+'" '+extra+'></label>',choice=(l,k,a,v)=>'<label>'+l+'<select name="'+k+'">'+opts(a,v)+'</select></label>',form=(s,t='저장')=>'<form class="form">'+s+'<button class="btn primary full">'+t+'</button></form>',bind=f=>$('#pop form').onsubmit=e=>{e.preventDefault();f(Object.fromEntries(new FormData(e.target)))}
-function attend(){modal('실제 출석 확인',form('<p class="muted full">'+esc(g.team)+' · '+day(g)+(g.kind===2?' · 출석을 확정하면 훈련 투표가 종료됩니다.':'')+'</p>'+join(P.map((p,i)=>p.inactive?'':'<label class="flex"><input style="width:20px;height:20px" type="checkbox" name="'+i+'" '+((g.att?g.att[i]:g.votes[i]===0)?'checked':'')+'>'+who(i)+'</label>')),'출석 확정'));bind(x=>{g.att=P.map((p,i)=>!!x[i]);closePop();update('attend',g.att,'출석 확정 완료')})}
 function sortPlayers(i){filter=i;render()}
 const activeIds=()=>P.flatMap((p,i)=>p.inactive?[]:[i])
 const canRemove=i=>D.manager&&i!==M&&!P[i].protected&&!P[i].deleted&&(D.owner||P[i].role!==1)
@@ -61,8 +60,13 @@ const hands=['우투우타','우투좌타','좌투좌타','좌투우타','우투
 function edit(i){let p=P[i]||D.requested||{n:'',num:'',q:9};photo=p.img||'';modal(i==null?'선수 등록':'선수 정보 수정',form('<center class="full"><div id="preview">'+(photo?avatar(p,'photo'):'<span class="av photo">H</span>')+'</div><label class="btn mt" style="display:inline-block;cursor:pointer">사진 선택<input type="file" accept="image/*" style="display:none" onchange="readPhoto(this)"></label> '+btn('사진 삭제',"photo='';$('#preview').innerHTML='사진 없음'",'btn')+'</center>'+inp('이름','n',p.n,'text','required maxlength=16')+inp('배번','num',p.num,'number','required min=0 max=99')+(i!=null&&i!==M&&!D.owner?'<input type=hidden name=born value=""><span class=muted>생년월일 비공개</span>':inp('생년월일','born',p.born,'date',''))+inp('출신 고교','school',p.school,'text','maxlength=32 placeholder="○○고등학교"')+'<div class="full"><label>선출 여부</label><div class="split mt">'+join(exp.map((a,k)=>'<label class="vote flex" style="justify-content:center"><input type="radio" style="width:18px;height:18px;margin:0;accent-color:#db2165" name="e" value="'+k+'" '+((p.e||0)===k?'checked':'')+'>'+a+'</label>'))+'</div></div>'+(i==null||D.manager&&(D.owner||!p.protected&&(p.role!==1||i===M))?choice(D.manager?'직책':'희망 직책','role',roles,p.role||0):'<input type="hidden" name="role" value="'+p.role+'">')+choice('주 포지션','p',positions,p.p)+choice('부 포지션','q',pos.concat('없음'),p.q)+choice('투타','hand',hands,p.hand)+'<p class="muted">생년월일은 본인과 최고 관리자만 확인합니다.</p><p class="muted full">희망 직책은 승인 후 적용됩니다. 감독만 라인업을 작성하고 확정할 수 있습니다.</p><div class="full pink" id="error"></div>',i==null?(D.owner?'등록하고 시작하기':'가입 신청'):'수정 완료'));bind(x=>{if(!x.n.trim()||P.some((r,j)=>!r.inactive&&j!==i&&r.num===+x.num))return $('#error').textContent='이름과 배번 중복 여부를 확인해주세요.';for(let k of ['num','p','q','e','hand','role'])x[k]=+x[k];if(i!=null&&x.role!==p.role&&x.role===1&&!confirm('감독은 라인업 작성, 가입 승인, 직책 변경, 팀 계좌와 모든 경기 기록을 관리할 수 있습니다. 감독으로 지정할까요?'))return;x.img=photo;send({op:'profile',slot:i,rev:p.rev,data:x},'선수 정보 저장 완료')})}
 async function readPhoto(el){let file=el.files[0];if(!file)return;let submit=el.form.querySelector("button:not([type])");submit.disabled=true;try{let im=new Image();im.src=URL.createObjectURL(file);await im.decode();URL.revokeObjectURL(im.src);if(!el.isConnected)return;let c=document.createElement('canvas'),s=Math.min(im.width,im.height);c.width=c.height=400;c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,400,400);photo=c.toDataURL('image/jpeg',.85);$('#preview').innerHTML=avatar({img:photo},'photo')}catch(e){if($('#error'))$('#error').textContent='사진을 읽지 못했습니다. JPG 또는 PNG를 선택해주세요.'}finally{submit.disabled=false}}
 const ratio=(a,b)=>b?(a/b).toFixed(3).replace(/^0\./,'.'):'–',table=(h,rows)=>'<div class="scroll mt"><table><thead><tr>'+join(h.map(x=>'<th>'+x+'</th>'))+'</tr></thead><tbody>'+join(rows.map(r=>'<tr>'+join(r.map(x=>'<td>'+x+'</td>'))+'</tr>'))+'</tbody></table></div>',bat=['타수','1루타','2루타','3루타','홈런','타점','볼넷','사구','삼진','도루','희생플라이','득점'],pit=['아웃 수','피안타','볼넷','탈삼진','실점','자책점','사구','피홈런']
+// A legacy, explicitly recorded attendance takes precedence over the old RSVP.
+function attendance(x,i){
+ const vote=x.votes[i]
+ return x.att?.[i]??(vote===0?true:vote===1?false:null)
+}
 function aggregate(i,games=G){let b=bat.map(()=>0),p=pit.map(()=>0),dec=[0,0,0,0],ab=0,ap=0,att=0,total=0
-for(let x of games){if(x.att&&x.att[i]!=null){total++;if(x.att[i])att++}let r=x.records[i];if(!r)continue;if(r.b&&(r.auto||(r.manualOK??r.ok))){ab++;b=b.map((v,k)=>v+r.b[k])}if(r.p&&r.ok){ap++;if(x.score&&x.decisions?.[i])dec[x.decisions[i]-1]++;p=p.map((v,k)=>v+(r.p[k]||0))}}
+for(let x of games){const present=attendance(x,i);if(present!=null){total++;if(present)att++}let r=x.records[i];if(!r)continue;if(r.b&&(r.auto||(r.manualOK??r.ok))){ab++;b=b.map((v,k)=>v+r.b[k])}if(r.p&&r.ok){ap++;if(x.score&&x.decisions?.[i])dec[x.decisions[i]-1]++;p=p.map((v,k)=>v+(r.p[k]||0))}}
 let [a,s,d,t,h,r,w,hp,k,sb,sf]=b,H=s+d+t+h,ob=ratio(H+w+hp,a+w+hp+sf),sl=ratio(H+d+2*t+3*h,a)
 return {b,p,dec,ab,ap,att,total,H,a,h,r,avg:ratio(H,a),ob,sl,ops:a?( (H+w+hp)/(a+w+hp+sf)+(H+d+2*t+3*h)/a).toFixed(3):'–',sb,inn:Math.floor(p[0]/3)+['','⅓','⅔'][p[0]%3],era:p[0]?(p[5]*27/p[0]).toFixed(2):'–',whip:p[0]?((p[1]+p[2])*3/p[0]).toFixed(2):'–',ks:p[3]}}
 function myStats(i){let a=aggregate(i);return '<b>타자</b>'+stats([['출석',a.att+'회'],['타율',a.avg],['안타',a.H],['홈런',a.h],['타점',a.r]])+'<div class="mt"><b>투수</b></div>'+stats([['등판',a.ap],['ERA',a.era],['이닝',a.inn],['탈삼진',a.ks],['WHIP',a.whip]])+'<p class="muted mt">'+a.dec.map((v,j)=>v+['승','패','홀드','세이브'][j]).join(' · ')+'</p>'}
@@ -86,8 +90,8 @@ function rankRows(rows,mode){
 function records(){let years=[...new Set(G.map(x=>x.date.slice(0,4)))],games=G.filter(x=>(!type||x.kind===type-1)&&(!year||x.date.startsWith(year))),rows=[]
 P.forEach((p,i)=>{if(p.deleted)return;let a=aggregate(i,games),n=btn(who(i),'profile('+i+')','');if(sub===0&&a.ab)rows.push([n,a.ab,a.avg,a.a,a.H,a.b[2],a.b[3],a.h,a.r,a.b[6],a.b[7],a.b[8],a.sb,a.ob,a.sl,a.ops]);if(sub===1&&a.ap)rows.push([n,a.ap,a.era,a.inn,...a.dec,a.ks,a.p[1],a.p[7],a.p[2],a.p[6],a.p[4],a.p[5],a.whip]);if(sub===2&&(!p.inactive||a.total))rows.push([n,a.att,a.total,a.total?Math.round(a.att*100/a.total)+'%':'–'])})
 rows=rankRows(rows,sub)
-return '<div class="stack">'+heading('기록실',btn(icon(9)+'내 기록 입력','recordPick()','btn primary'))+pendingPanel(games)+box('<div class="row wrap">'+tabs(['전체',...types],type,'setType')+'<div><select onchange="year=this.value;render()"><option value="">통산</option>'+join(years.map(y=>'<option '+(year===y?'selected':'')+'>'+y+'</option>'))+'</select></div></div><div class="mt">'+tabs(['타자','투수','출석부'],sub,'setSub')+'</div>'+(rows.length?table([['순위','선수','경기','타율','타수','안타','2루타','3루타','홈런','타점','볼넷','사구','삼진','도루','출루율','장타율','OPS'],['순위','선수','등판','ERA','이닝','승','패','홀드','세이브','탈삼진','피안타','피홈런','볼넷','사구','실점','자책점','WHIP'],['선수','출석','대상 경기','출석률']][sub],rows):'<p class="mt">해당 기록이 없습니다.</p>')+'<p class="mt muted">'+(sub===2?'실제 출석을 확정한 일정으로 계산합니다.':sub===0?'타율 높은 순 · 동률은 공동 순위':'평균자책점 낮은 순 · 9이닝 기준 · 동률은 공동 순위')+'</p>')+(type===3?practiceList():recent(true))+'</div>'}
-function setType(i){type=i;if(type===3)sub=2;render()}function setSub(i){sub=i;if(i!==2&&type===3)type=0;render()}
+return '<div class="stack">'+heading('기록실',type===3?'':btn(icon(9)+'내 기록 입력','recordPick()','btn primary'))+pendingPanel(games)+box('<div class="row wrap">'+tabs(['전체',...types],type,'setType')+'<div><select onchange="year=this.value;render()"><option value="">통산</option>'+join(years.map(y=>'<option '+(year===y?'selected':'')+'>'+y+'</option>'))+'</select></div></div><div class="mt">'+(type===3?'<h3>훈련 출석부</h3>':tabs(['타자','투수','출석부'],sub,'setSub'))+'</div>'+(rows.length?table([['순위','선수','경기','타율','타수','안타','2루타','3루타','홈런','타점','볼넷','사구','삼진','도루','출루율','장타율','OPS'],['순위','선수','등판','ERA','이닝','승','패','홀드','세이브','탈삼진','피안타','피홈런','볼넷','사구','실점','자책점','WHIP'],['선수','출석','대상 일정','출석률']][sub],rows):'<p class="mt">해당 기록이 없습니다.</p>')+'<p class="mt muted">'+(sub===2?'참석 투표는 출석으로 집계해요. 출석률은 참석과 불참만으로 계산하며, 이전에 확정한 출석은 그대로 반영해요.':sub===0?'타율 높은 순 · 동률은 공동 순위':'평균자책점 낮은 순 · 9이닝 기준 · 동률은 공동 순위')+'</p>')+(type===3?practiceList():recent(true))+'</div>'}
+function setType(i){type=i;if(type===3)sub=2;render()}function setSub(i){if(type===3)return;sub=i;render()}
 function pendingPanel(games){
  const items=[]
  for(const x of games){
@@ -243,7 +247,7 @@ function completeSlots(a,useDH){
  return slots
 }
 function waiting(line,manual){
- return [...new Set([...manual,...activeIds().filter(i=>g.att?g.att[i]:g.votes[i]===0)])].filter(i=>P[i]&&!line.some(r=>r[0]===i)&&!g.subs.some(r=>r.id===i))
+ return [...new Set([...manual,...activeIds().filter(i=>attendance(g,i))])].filter(i=>P[i]&&!line.some(r=>r[0]===i)&&!g.subs.some(r=>r.id===i))
 }
 // dh means the pitcher is outside the order. Extra practice hitters also use position 9.
 function outsidePitcher(j){return !!g.dh&&j===g.line.length-1}
@@ -272,7 +276,7 @@ function lineup(){
  '<div class="row mt"><b>대기 선수</b>'+btn('+ 대기 선수 추가','picker(-1)','pink')+'</div><div id="reserves">'+reserveUI()+'</div><div class="split mt">'+btn('임시저장','publish(false)')+btn('라인업 확정','publish(true)','btn primary')+'</div>'+extras+btn('배치 초기화','resetLine()','btn wide mt'))+'</div>'
 }
 function reserveUI(){return join(waiting(draft,reserves).map(i=>btn(who(i)+(reserves.includes(i)?' ×':''),'reserveClick('+i+')','btn mt')))||'<p class="muted mt">선발 외 참석자가 여기에 표시됩니다.</p>'}
-function reserveClick(i){if(reserves.includes(i)){reserves=reserves.filter(v=>v!==i);dirty=true;render()}else say('참석 투표 또는 실제 출석으로 표시된 선수입니다')}
+function reserveClick(i){if(reserves.includes(i)){reserves=reserves.filter(v=>v!==i);dirty=true;render()}else say('참석 명단에 있는 선수입니다')}
 function resolveName(v){
  const ids=activeIds().filter(i=>P[i].n===v)
  if(ids.length>1){say('동명이인이 있어 명단에서 배번을 선택해 주세요');return null}
@@ -334,7 +338,7 @@ function toggleDH(on){
  dh=on;dirty=true;render()
 }
 function autoLine(){
- const ids=activeIds().filter(i=>g.att?g.att[i]:g.votes[i]===0)
+ const ids=activeIds().filter(i=>attendance(g,i))
  if(!ids.length)return say('아직 참석자가 없습니다. 이름을 직접 입력할 수 있어요.')
  if(draft.some(r=>r[0]!=null)&&!confirm('현재 타순을 참석자 기준으로 다시 배치할까요?'))return
  draft=draft.map(([,k])=>[null,k])
@@ -522,10 +526,10 @@ function playForm(id,i){
 }
 function subForm(){
  if(!g.pub||!g.line.length)return modal('선발 명단이 필요합니다',btn(director?'라인업 작성하기':'라인업 보기','go(2)','btn wide primary'))
- let rows=appearances(),active=g.line.map((r,i)=>rows.filter(a=>a.slot===i).at(-1)),ids=[...new Set([...waiting(g.line,g.bench||[]),...activeIds()])].filter(i=>!rows.some(r=>r.id===i&&r.slot>=0)).sort((a,b)=>Number(!!g.att?.[b])-Number(!!g.att?.[a]))
+ let rows=appearances(),active=g.line.map((r,i)=>rows.filter(a=>a.slot===i).at(-1)),ids=[...new Set([...waiting(g.line,g.bench||[]),...activeIds()])].filter(i=>!rows.some(r=>r.id===i&&r.slot>=0)).sort((a,b)=>Number(!!attendance(g,b))-Number(!!attendance(g,a)))
  if(!ids.length)return say('교체 가능한 선수가 없습니다')
  let last=g.subs.at(-1)
- modal('선수 교체 등록',form(inp('이닝','inning',last?.inning||1,'number','required min=1 max=20')+choice('공격 순서','half',['초','말'],last?.half||0)+'<div class="full">'+choice('나가는 선수','slot',active.map(r=>slotName(r.slot)+' · '+who(r.id)+' ('+codes[r.k]+')'),0)+'</div><div class="full">'+choice('들어오는 선수','id',ids.map(i=>who(i)+(g.att?.[i]?' · 출석':'')),0)+'</div>'+choice('교체 유형','kind',kinds,0)+choice('포지션','k',positions,active[0].k)+'<p class="full muted">타순을 이어받습니다. 교체 순서대로 등록해 주세요.</p><p id="err" class="pink full"></p>','교체 등록'))
+ modal('선수 교체 등록',form(inp('이닝','inning',last?.inning||1,'number','required min=1 max=20')+choice('공격 순서','half',['초','말'],last?.half||0)+'<div class="full">'+choice('나가는 선수','slot',active.map(r=>slotName(r.slot)+' · '+who(r.id)+' ('+codes[r.k]+')'),0)+'</div><div class="full">'+choice('들어오는 선수','id',ids.map(i=>who(i)+(attendance(g,i)?' · 참석':'')),0)+'</div>'+choice('교체 유형','kind',kinds,0)+choice('포지션','k',positions,active[0].k)+'<p class="full muted">타순을 이어받습니다. 교체 순서대로 등록해 주세요.</p><p id="err" class="pink full"></p>','교체 등록'))
  let f=$('#pop form').elements;f.slot.onchange=()=>{f.k.value=active[f.slot.value].k;f.kind.value=+f.k.value===0?3:0}
  bind(x=>{let slot=+x.slot,r={slot,out:active[slot].id,id:ids[+x.id],inning:+x.inning,half:+x.half,kind:+x.kind,k:+x.k}
  if(last&&last.inning*2+last.half>r.inning*2+r.half)return $('#err').textContent='마지막 교체 시점인 '+when(last)+' 이후로 선택하세요.'
@@ -558,7 +562,7 @@ function eventSelect(fn,onlyGames=false){
  return '<select aria-label="일정 선택" onchange="'+fn+'(Number(this.value))">'+join(list().filter(([x])=>!onlyGames||x.kind!==2).map(([x,i])=>'<option value="'+i+'" '+(i===gi?'selected':'')+'>'+x.date+' · '+(x.kind===2?'[훈련] ':'')+esc(x.team)+'</option>'))+'</select>'
 }
 function trainingCard(){
- const item=list().find(([x])=>x.kind===2&&!x.att)
+ const item=list().find(([x])=>x.kind===2&&!x.att&&x.date>=koreaToday())
  if(!item)return !staff?'':box(heading('팀 훈련',btn('훈련 등록','newGame(2)','pink')))
  const [x,i]=item
  return '<section class="box practice">'+heading('팀 훈련','<span class="chip">'+answers[x.votes[M]??3]+'</span>')+'<h3 class="mt">'+esc(x.team)+'</h3><p>'+day(x)+' '+x.time+' · '+esc(x.place)+'</p><p class="muted">'+esc(x.info)+'</p>'+btn('훈련 참석 투표 · 메모','go(1,'+i+')','btn wide mt primary')+'</section>'
@@ -567,7 +571,7 @@ function practiceStats(){go(3);setType(3)}
 function practiceList(){return box(heading('훈련별 출석 현황')+join(list().filter(([x])=>x.kind===2&&(!year||x.date.startsWith(year))).reverse().map(gameRow)))}
 function gameRow([x,i]){
  const t=x.kind===2
- return btn('<span style="text-align:left"><small>'+day(x)+'　'+x.time+'</small><br>'+(t?'훈련 · ':'vs ')+esc(x.team)+'</span><span class="chip">'+(t?(x.att?'출석 '+x.att.filter(Boolean).length+'명':'투표 중'):x.score?x.score.join(' : '):types[x.kind])+'</span>','go(1,'+i+')','row wide list')
+ return btn('<span style="text-align:left"><small>'+day(x)+'　'+x.time+'</small><br>'+(t?'훈련 · ':'vs ')+esc(x.team)+'</span><span class="chip">'+(t?('참석 '+P.filter((p,j)=>!p.deleted&&attendance(x,j)).length+'명'):x.score?x.score.join(' : '):types[x.kind])+'</span>','go(1,'+i+')','row wide list')
 }
 let calDate=''
 const koreaToday=()=>new Date(Date.now()+32400000).toISOString().slice(0,10)
@@ -613,7 +617,7 @@ function games(){
 }
 function eventDetails(){
  let t=g.kind===2
- let actions=t?'<div class="split mt">'+(!g.att?btn('실제 출석','attend()'):'')+btn('훈련 출석부','practiceStats()')+'</div>':'<div class="split mt">'+btn('라인업','go(2)')+btn('실제 출석','attend()')+btn(g.score?'결과 수정':'경기 종료','score()')+'</div>'
+ let actions=t?'<div class="split mt">'+btn('훈련 출석부','practiceStats()')+'</div>':'<div class="split mt">'+btn('라인업','go(2)')+btn(g.score?'결과 수정':'경기 종료','score()')+'</div>'
  return box('<p class="chip">'+eventKind(g)+'</p><h2 class="mt">'+(t?'':'Happiness vs ')+esc(g.team)+'</h2><p>'+day(g)+' '+g.time+' · '+esc(g.place)+'</p><p class="muted">'+esc(g.info)+'</p>'+actions+(staff&&!g.score&&!g.att?btn('일정 수정','editSchedule()','btn wide mt'):'')+(D.manager?btn(t?'훈련 삭제':'경기 삭제','confirmDeleteEvent()','btn wide mt pink'):'') )+voteBox()+(!t&&!g.score?box(scoreLink()):'')
 }
 function confirmDeleteEvent(){
@@ -632,7 +636,7 @@ let director=false,coach=false,staff=false,busy=false,seq=0,last=''
 function hideActions(){
  for(let el of document.querySelectorAll('main button')){
  let a=el.getAttribute('onclick')||''
- if(!staff&&/^(newGame|attend|score|notes|place|autoLine|publish|extraInning|draft=)/.test(a)||!coach&&/^(subForm|undoSub)/.test(a)||!D.manager&&P[M]?.role!==3&&a.startsWith('bankForm'))el.style.display='none'
+ if(!staff&&/^(newGame|score|notes|place|autoLine|publish|extraInning|draft=)/.test(a)||!coach&&/^(subForm|undoSub)/.test(a)||!D.manager&&P[M]?.role!==3&&a.startsWith('bankForm'))el.style.display='none'
  
  if(!staff&&/^place/.test(a)||!staff&&/^playForm/.test(a)&&!a.startsWith('playForm('+M+','))el.disabled=true
  }

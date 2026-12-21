@@ -250,7 +250,10 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
  const participant=z.number().int().refine(i=>i>=0?playing(roster[i])||x.line.some(r=>r[0]===i)||x.subs.some(r=>r.id===i):Object.hasOwn(x.guests||{},String(i)))
  if(a.op==='vote'){
  if(x.score||x.kind===2&&x.att)return fail('투표가 마감됐습니다.')
+ const priorVote=x.votes[me.slot]
  x.votes[me.slot]=nat.max(2).parse(v.vote);x.notes[me.slot]=text.parse(v.note)
+ // A fresh vote supersedes only that player's old manual entry.
+ if(priorVote!==v.vote&&x.att&&me.slot<x.att.length)x.att[me.slot]=null
  
  }else{
  if(a.rev!==x.rev)return conflict()
@@ -260,7 +263,6 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
   if(Object.keys(changed).some(k=>x[k]!==changed[k]))signal=['change',x]
   Object.assign(x,changed)
  }
- else if(a.op==='attend'&&staff)x.att=z.array(z.boolean()).length(size).parse(v).map((b,i)=>playing(roster[i])?b:x.att?.[i]??null)
  else if(x.kind===2)return deny()
  else if(a.op==='mom'){
   if(!director)return deny()

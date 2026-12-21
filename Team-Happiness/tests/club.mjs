@@ -145,7 +145,10 @@ test('탈퇴, 복귀와 배번 재사용, 보호 계정, 영구 삭제와 재가
   await call(2,{op:'vote',id,data:{vote:0,note:'참석'}})
   await call(1,{op:'line',id,rev:1,data:{slots:Array.from({length:9},(_,i)=>[i<5?i:-i,i]),guests:{'-5':'가','-6':'나','-7':'다','-8':'라'},pub:true,dh:false}})
  }
- await call(1,{op:'attend',id:1,rev:2,data:[true,true,true,true,true]})
+ await call(1,{op:'attend',id:1,rev:2,data:[true,true,true,true,true]},403)
+ // Simulate a V19 game that already has an attendance sheet.
+ state.data.games[0].att=[true,true,true,true,true]
+ state.data.games[0].rev++
  for(const i of [2,3])await call(1,{op:'playCell',id:1,slot:i,rev:i+1,inning:1,data:Array(i).fill('삼진').join('\n')})
  const leave={op:'retire',slot:2,rev:2}
  for(const slot of [0,1,4])await call(1,{...leave,slot},403)
