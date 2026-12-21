@@ -28,3 +28,12 @@ test('경기와 팀 훈련은 참석·불참만 집계하고 기존 확정분을
  run('G[0].att=[false]')
  check(0,2)
 })
+test('경기·훈련 출석 분리, 전체 출석률은 두 비율의 평균이 아닌 횟수 기준',()=>{
+ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8')
+ const summary=vm.runInNewContext(src.slice(src.indexOf('function attendance('),src.indexOf('function aggregate('))+src.slice(src.indexOf('function attendanceSummary('),src.indexOf('function attendanceView('))+'attendanceSummary')
+ const events=[0,1,2,2,1].map((kind,i)=>({kind,votes:{0:[0,1,0,2,null][i]}}))
+ assert.deepEqual({...summary(events,0)},{gYes:1,pYes:1,answered:3,overall:'67%',gameRate:'50%',practiceRate:'100%'})
+ assert.equal(summary(events,1).overall,'–')
+ events[1].att=[true]
+ assert.equal(summary(events,0).overall,'100%')
+})

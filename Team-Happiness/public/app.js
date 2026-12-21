@@ -87,11 +87,40 @@ function rankRows(rows,mode){
   return [Number.isFinite(v)?'<span class="place">'+crown(place)+place+'위</span>':'–',...row]
  })
 }
+function attendanceSummary(events,i){
+ let games=0,practice=0,gYes=0,pYes=0
+ for(const x of events){
+  const present=attendance(x,i)
+  if(present==null)continue
+  if(x.kind===2){practice++;if(present)pYes++}
+  else{games++;if(present)gYes++}
+ }
+ const rate=(yes,n)=>n?Math.round(100*yes/n)+'%':'–'
+ return {gYes,pYes,answered:games+practice,overall:rate(gYes+pYes,games+practice),gameRate:rate(gYes,games),practiceRate:rate(pYes,practice)}
+}
+function attendanceView(){
+ const events=G.filter(x=>!year||x.date.startsWith(year))
+ const practice=events.filter(x=>x.kind===2).length,games=events.length-practice
+ const rows=P.map((p,i)=>({p,i,...attendanceSummary(events,i)}))
+  .filter(r=>!r.p.deleted&&(!r.p.inactive||r.answered))
+  .sort((a,b)=>b.gYes+b.pYes-a.gYes-a.pYes)
+ const title='경기·훈련 출석부'
+ const totals='<div class="attTotals"><b>총 경기 '+games+'회</b><b>총 훈련 '+practice+'회</b></div>'
+ const head=['선수','경기 출석','훈련 출석','전체 출석률','경기 출석률','훈련 출석률']
+ const body=join(rows.map(r=>{
+  const values=[r.gYes+'회',r.pYes+'회',r.overall,r.gameRate,r.practiceRate]
+  return '<tr><th scope="row">'+btn(who(r.i),'profile('+r.i+')','')+'</th>'+join(values.map((v,j)=>'<td data-label="'+head[j+1]+'">'+v+'</td>'))+'</tr>'
+ }))
+ return '<section class="attSheet"><h3>'+title+'</h3>'+totals+
+ '<table><thead><tr>'+join(head.map(h=>'<th scope="col">'+h+'</th>'))+'</tr></thead><tbody>'+body+'</tbody></table>'+
+ '<p class="muted mt">경기는 리그경기와 연습경기를 합산해요. '+
+ '총 횟수에는 예정 일정도 포함해요. 출석률은 참석과 불참만으로 계산하며 미정·미투표는 제외해요. 기존 확정 출석은 유지돼요.</p></section>'
+}
 function records(){let years=[...new Set(G.map(x=>x.date.slice(0,4)))],games=G.filter(x=>(!type||x.kind===type-1)&&(!year||x.date.startsWith(year))),rows=[]
-P.forEach((p,i)=>{if(p.deleted)return;let a=aggregate(i,games),n=btn(who(i),'profile('+i+')','');if(sub===0&&a.ab)rows.push([n,a.ab,a.avg,a.a,a.H,a.b[2],a.b[3],a.h,a.r,a.b[6],a.b[7],a.b[8],a.sb,a.ob,a.sl,a.ops]);if(sub===1&&a.ap)rows.push([n,a.ap,a.era,a.inn,...a.dec,a.ks,a.p[1],a.p[7],a.p[2],a.p[6],a.p[4],a.p[5],a.whip]);if(sub===2&&(!p.inactive||a.total))rows.push([n,a.att,a.total,a.total?Math.round(a.att*100/a.total)+'%':'–'])})
+if(type!==3)P.forEach((p,i)=>{if(p.deleted)return;let a=aggregate(i,games),n=btn(who(i),'profile('+i+')','');if(sub===0&&a.ab)rows.push([n,a.ab,a.avg,a.a,a.H,a.b[2],a.b[3],a.h,a.r,a.b[6],a.b[7],a.b[8],a.sb,a.ob,a.sl,a.ops]);if(sub===1&&a.ap)rows.push([n,a.ap,a.era,a.inn,...a.dec,a.ks,a.p[1],a.p[7],a.p[2],a.p[6],a.p[4],a.p[5],a.whip])})
 rows=rankRows(rows,sub)
-return '<div class="stack">'+heading('기록실',type===3?'':btn(icon(9)+'내 기록 입력','recordPick()','btn primary'))+pendingPanel(games)+box('<div class="row wrap">'+tabs(['전체',...types],type,'setType')+'<div><select onchange="year=this.value;render()"><option value="">통산</option>'+join(years.map(y=>'<option '+(year===y?'selected':'')+'>'+y+'</option>'))+'</select></div></div><div class="mt">'+(type===3?'<h3>훈련 출석부</h3>':tabs(['타자','투수','출석부'],sub,'setSub'))+'</div>'+(rows.length?table([['순위','선수','경기','타율','타수','안타','2루타','3루타','홈런','타점','볼넷','사구','삼진','도루','출루율','장타율','OPS'],['순위','선수','등판','ERA','이닝','승','패','홀드','세이브','탈삼진','피안타','피홈런','볼넷','사구','실점','자책점','WHIP'],['선수','출석','대상 일정','출석률']][sub],rows):'<p class="mt">해당 기록이 없습니다.</p>')+'<p class="mt muted">'+(sub===2?'참석 투표는 출석으로 집계해요. 출석률은 참석과 불참만으로 계산하며, 이전에 확정한 출석은 그대로 반영해요.':sub===0?'타율 높은 순 · 동률은 공동 순위':'평균자책점 낮은 순 · 9이닝 기준 · 동률은 공동 순위')+'</p>')+(type===3?practiceList():recent(true))+'</div>'}
-function setType(i){type=i;if(type===3)sub=2;render()}function setSub(i){if(type===3)return;sub=i;render()}
+return '<div class="stack">'+heading('기록실',type===3?'':btn(icon(9)+'내 기록 입력','recordPick()','btn primary'))+(type===3?'':pendingPanel(games))+box('<div class="row wrap">'+tabs(['전체','리그경기','연습경기','출석부'],type,'setType')+'<div><select onchange="year=this.value;render()"><option value="">통산</option>'+join(years.map(y=>'<option '+(year===y?'selected':'')+'>'+y+'</option>'))+'</select></div></div><div class="mt">'+(type===3?'':tabs(['타자','투수'],sub,'setSub'))+'</div>'+(type===3?attendanceView():(rows.length?table([['순위','선수','경기','타율','타수','안타','2루타','3루타','홈런','타점','볼넷','사구','삼진','도루','출루율','장타율','OPS'],['순위','선수','등판','ERA','이닝','승','패','홀드','세이브','탈삼진','피안타','피홈런','볼넷','사구','실점','자책점','WHIP']][sub],rows):'<p class="mt">해당 기록이 없습니다.</p>')+'<p class="mt muted">'+(sub===0?'타율 높은 순 · 동률은 공동 순위':'평균자책점 낮은 순 · 9이닝 기준 · 동률은 공동 순위')+'</p>'))+(type===3?practiceList():recent(true))+'</div>'}
+function setType(i){type=i;render()}function setSub(i){if(type===3||![0,1].includes(i))return;sub=i;render()}
 function pendingPanel(games){
  const items=[]
  for(const x of games){

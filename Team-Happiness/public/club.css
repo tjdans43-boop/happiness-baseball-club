@@ -150,3 +150,22 @@ section.calendar{padding:14px 9px}
 .calGrid button b{line-height:23px;width:23px;font-size:13px}
 .calendar+.grid{grid-template-columns:minmax(0,1fr)}
 }
+
+.attSheet{margin-top:20px}
+.attTotals{display:flex;gap:8px;margin:12px 0 16px}
+.attTotals b{font-size:14px;padding:7px 14px;border-radius:9px;color:#ad1249;background:#ffe8f0}
+.attTotals b+b{color:#09685f;background:#dcf5f0}
+.attSheet table{width:100%;border-collapse:collapse}
+.attSheet tbody th{background:white}
+.attSheet td,.attSheet th{padding:14px 5px;text-align:center;font-variant-numeric:tabular-nums}
+.attSheet td:nth-child(4){color:#c01751;font-weight:800}
+.attSheet p{font-size:14px}
+@media(max-width:720px){
+.attSheet :is(table,tbody){display:block}
+.attSheet thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.attSheet tr{display:grid;grid-template-columns:1.2fr 1fr 1fr;border-top:1px solid #eee4ea;padding:11px 0;row-gap:7px;align-items:center}
+.attSheet tr>:is(th,td){padding:3px 0;border:none;background:transparent;font-weight:700;font-size:15px;white-space:normal}
+.attSheet th button{font-size:15px;overflow-wrap:anywhere}
+.attSheet td:before{content:attr(data-label);display:block;color:#726771;font-size:12px;font-weight:500;margin-bottom:2px}
+.attSheet td:nth-child(4){background:#fff2f6;border-radius:9px}
+}
