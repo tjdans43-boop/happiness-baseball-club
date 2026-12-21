@@ -169,3 +169,18 @@ section.calendar{padding:14px 9px}
 .attSheet td:before{content:attr(data-label);display:block;color:#726771;font-size:12px;font-weight:500;margin-bottom:2px}
 .attSheet td:nth-child(4){background:#fff2f6;border-radius:9px}
 }
+.clubBrand{display:flex;align-items:center;gap:10px;flex:none}
+.guideBtn{color:#b81450;background:#fff0f5;border:1px solid #ffd3e4;border-radius:11px;padding:9px 13px;font-size:14px;white-space:nowrap}
+.guide{font-size:15px;line-height:1.65;overflow-wrap:anywhere}
+.guide h3{margin:19px 0 10px;font-size:17px}
+.guide p,.guide ul,.guide ol{margin:9px 0 15px}
+.guide ul,.guide ol{padding-left:22px}
+.guide a{color:#b21450}
+.guide details{border-top:1px solid #eee3e8}
+.guide details:first-of-type{margin-top:22px}
+.guide summary{cursor:pointer;padding:14px 0;font-weight:750}
+.guide details[open] summary{color:#be1453}
+.guide .tip{padding:12px;background:#fff2f6;border-radius:10px}
+#pop:has(.guide)>.row:first-child{position:sticky;top:-1px;background:white;box-shadow:0 -24px white;border-bottom:1px solid #eee3e8;padding:6px 0 12px}
+@media(max-width:980px){.clubBrand{gap:5px}.guideBtn{font-size:13px;padding:8px}header>div{gap:6px}}
+@media(max-width:370px){.clubBrand .logo{width:64px;height:54px}header>div{padding-inline:10px}}

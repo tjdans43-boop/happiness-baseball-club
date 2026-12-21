@@ -431,3 +431,36 @@ await api(1,{...hit,rev:2,data:''})
 assert.equal((await record()).b,null)
 assert.deepEqual((await record()).p,p)
 })
+
+test('V23 정식 선발의 타격과 임시 투구를 연결하고 종류별로만 삭제',async()=>{
+ let state
+ const store={async getWithMetadata(){return structuredClone(state)},async setJSON(k,data){state={data:structuredClone(data),etag:crypto.randomUUID()};return {modified:true}}}
+ const call=async(uid,a,status=200)=>{
+  const r=await serve(store,String(uid),'0',a)
+  const d=await r.json();assert.equal(r.status,status,JSON.stringify(d));return d
+ }
+ for(let i=0;i<3;i++){
+  await call(i,{op:'profile',data:{n:['관리자','감독','이태경'][i],num:i+8,p:0,q:9,e:0,hand:0,born:'',school:'',role:0}})
+  if(i)await call(0,{op:'approve',id:i+1,rev:1,role:i===1?1:0})
+ }
+ await call(0,{op:'create',data:{kind:1,team:'연습 상대',date:'2026-12-20',time:'10:00',place:'구장',info:''}})
+ const x=state.data.games[0],p=[9,0,0,0,0,0,0,0]
+ Object.assign(x,{line:[[2,0],[1,1]],slots:[[2,0],[1,1]],pub:true,bench:[-1],guests:{'-1':'이태경'},plays:{2:{1:'좌안'}},records:{'-1':{b:null,p,ok:true}},decisions:{'-1':1},pitchOrder:[-1,2],mom:-1,pending:{2:{b:{1:'홈런'}},'-1':{p}},score:[3,0]})
+ const snap=await call(0),link={op:'linkGuest',slot:2,rev:snap.players[2].rev,separate:false,data:[{id:1,rev:0,guest:-1}]}
+ assert.equal(snap.links[0].blocked,false)
+ x.line.push([-1,2]);await call(0,link,400);x.line.pop()
+ await call(0,link)
+ const g=(await call(0)).games[0]
+ assert.equal(g.records[2].b[1],1);assert.deepEqual(g.records[2].p,p)
+ assert.deepEqual(g.pitchOrder,[2]);assert.deepEqual(g.bench,[]);assert.equal(g.mom,2)
+ assert.deepEqual(g.pending[2].p,p);assert.equal(g.pending[2].b[1],'홈런')
+ const del={op:'deleteRecord',id:1,rev:1,slot:2,data:'p'}
+ await call(2,del,403);await call(1,del);await call(0,del,409)
+ const r=(await call(0)).games[0]
+ assert.equal(r.records[2].p,null);assert.equal(r.decisions[2],undefined)
+ assert.equal(r.records[2].b[1],1);assert.equal(r.pending[2].p,undefined)
+ await call(0,{...del,data:'b',rev:2})
+ const last=(await call(0)).games[0]
+ assert.equal(last.records[2],undefined);assert.equal(last.pending[2],undefined)
+ assert.deepEqual(last.score,[3,0]);assert.deepEqual(last.line,[[2,0],[1,1]])
+})

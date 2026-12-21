@@ -49,6 +49,18 @@ function involved(x,id){
   x.subs.some(s=>s.id===id||s.out===id)||x.mom===id||
   !!(x.pending?.[id]||x.oldTotals?.[id]||x.records[id]||x.plays[id]||x.decisions?.[id])
 }
+function onField(x,id){
+ return [x.line,x.slots].some(rows=>rows?.some(r=>r[0]===id))||x.subs.some(s=>s.id===id||s.out===id)
+}
+function hasRecord(x,id,k){
+ if(x.pending?.[id]?.[k]||x.records[id]?.[k])return true
+ return k==='b'?!!(Object.keys(x.plays[id]||{}).length||x.oldTotals?.[id]):!!x.decisions?.[id]
+}
+function linkProblem(x,guest,slot){
+ if(onField(x,guest)&&onField(x,slot))return '두 선수 모두 선발 또는 교체 명단에 있습니다. 먼저 명단을 확인하세요.'
+ const overlap=['b','p'].filter(k=>hasRecord(x,guest,k)&&hasRecord(x,slot,k))
+ return overlap.length?'양쪽에 '+overlap.map(k=>k==='b'?'타격':'투구').join('·')+' 기록이 있습니다. 박스스코어에서 중복 여부를 확인하세요.':''
+}
 function suggestions(games,roster){
  const rows=[]
  for(const x of games){
@@ -59,7 +71,8 @@ function suggestions(games,roster){
    for(const m of roster){
     if(!playing(m)||!sameName(n,m.profile.n))continue
     const slot=m.slot
-    rows.push({id:x.id,guest,n,slot,blocked:involved(x,slot),
+    const reason=linkProblem(x,guest,slot)
+    rows.push({id:x.id,guest,n,slot,blocked:!!reason,reason,
      separate:x.separateGuests?.[guest]?.[slot]===n})
    }
   }
@@ -79,11 +92,24 @@ function transferGuest(x,guest,slot){
  const swap=id=>id===guest?slot:id
  for(const rows of [x.line,x.slots])for(const r of rows||[])r[0]=swap(r[0])
  for(const sub of x.subs){sub.id=swap(sub.id);sub.out=swap(sub.out)}
- if(x.bench)x.bench=[...new Set(x.bench.filter(id=>id!==slot).map(swap))]
- for(const map of [x.records,x.plays,x.decisions,x.pending,x.oldTotals]){
+ if(x.bench)x.bench=[...new Set(x.bench.map(swap).filter(id=>id!==slot||!onField(x,slot)))]
+ // Combine complementary categories only. Never add two sets of stats together.
+ const src=x.records[guest],dst=x.records[slot]
+ if(src){
+  x.records[slot]={...src,...dst,b:dst?.b??src.b??null,p:dst?.p??src.p??null}
+  delete x.records[guest]
+ }
+ if(x.pending?.[guest]){
+  x.pending[slot]={...x.pending[slot],...x.pending[guest]}
+  delete x.pending[guest]
+ }
+ for(const map of [x.plays,x.decisions,x.oldTotals]){
   if(map&&Object.hasOwn(map,guest)){map[slot]=map[guest];delete map[guest]}
  }
- if(x.pitchOrder)x.pitchOrder=x.pitchOrder.map(swap)
+ if(x.pitchOrder){
+  const prefer=x.pitchOrder.includes(guest)&&src?.p?guest:slot
+  x.pitchOrder=[...new Set(x.pitchOrder.filter(id=>!x.pitchOrder.includes(prefer)||swap(id)!==slot||id===prefer).map(swap))]
+ }
  if(x.mom===guest)x.mom=slot
  delete x.guests[guest]
  if(x.separateGuests)delete x.separateGuests[guest]
@@ -215,7 +241,11 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
     if(!x||x.rev!==rev||x.kind===2)return conflict()
     const n=x.guests?.[guest]
     if(!n||!sameName(n,target.profile.n)||!involved(x,guest)&&!x.bench?.includes(guest))return conflict()
-    if(!separate&&(seen.has(id)||involved(x,slot)))return fail('같은 경기의 선수 기록이 중복됩니다.')
+    if(!separate){
+     if(seen.has(id))return fail('같은 경기는 한 명만 선택하세요.')
+     const reason=linkProblem(x,guest,slot)
+     if(reason)return fail(reason)
+    }
     checked.push({x,guest,n});seen.add(id)
    }
    for(const {x,guest,n} of checked){
@@ -264,6 +294,22 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
   Object.assign(x,changed)
  }
  else if(x.kind===2)return deny()
+ else if(a.op==='deleteRecord'){
+  if(!manager)return deny()
+  const id=z.number().int().parse(a.slot),kind=z.enum(['b','p']).parse(v)
+  if(!hasRecord(x,id,kind))return conflict()
+  const r=x.records[id]
+  clearProposal(x,id,kind)
+  if(kind==='b'){
+   delete x.plays[id]
+   delete x.oldTotals?.[id]
+   if(r){r.b=null;delete r.manualOK}
+  }else{
+   delete x.decisions?.[id]
+   if(r)r.p=null
+  }
+  if(r&&!r.b&&!r.p)delete x.records[id]
+ }
  else if(a.op==='mom'){
   if(!director)return deny()
   if(!x.score)return fail('경기를 종료한 뒤 선정해 주세요.')
