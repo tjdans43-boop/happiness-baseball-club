@@ -1,4 +1,4 @@
-import {deviceAction,dispatch,notice,forgetDeviceOwner} from '../../lib/push.mjs'
+import {manualReminder,deviceAction,dispatch,notice,forgetDeviceOwner} from '../../lib/push.mjs'
 import {getStore} from '@netlify/blobs'
 import {initializeApp,getApps} from 'firebase-admin/app'
 import {getAuth} from 'firebase-admin/auth'
@@ -24,6 +24,7 @@ export default async function team(req){
    const store=getStore({name:'team-happiness',consistency:'strong'})
    const body=req.method==='POST'?await req.json():undefined
    if(body!==undefined&&(!body||typeof body.op!=='string'))return reply({error:'잘못된 요청입니다.'},400)
+   if(['reminderPreview','reminderSend'].includes(body?.op))return await manualReminder(store,user.uid,owner,body)
    if(body?.op.startsWith('push'))return await deviceAction(store,user.uid,body)
    return await serve(store,user.uid,owner,body,url.searchParams.get('photo'),(type,x)=>
     type==='forget'?forgetDeviceOwner(store,x):dispatch(store,owner,notice(type,x)))

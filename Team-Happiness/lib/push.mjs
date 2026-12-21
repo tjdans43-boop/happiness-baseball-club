@@ -82,7 +82,7 @@ export function notice(type,x){
   title:'해피니스 · '+(x.category==='b'?'타격':'투구')+' 기록 승인 요청',
   body:x.date.slice(5).replace('-','/')+' · '+x.team+' 경기에서 승인할 기록이 있어요.'}
  const name=x?.kind===2?'훈련':'경기'
- const title={game:'경기 참석 투표',practice:'훈련 참석 투표',change:name+' 일정 변경',cancel:name+' 일정 취소',line:'선발 라인업 확정',score:'경기 결과 등록',mom:'오늘의 MOM 선정',remind:(x?.days===2?'모레 ':'내일 ')+name+' 참석 투표',join:'신규 가입 신청'}[type]
+ const title={game:'경기 참석 투표',practice:'훈련 참석 투표',change:name+' 일정 변경',cancel:name+' 일정 취소',line:'선발 라인업 확정',score:'경기 결과 등록',mom:'오늘의 MOM 선정',remind:(x?.days===0?'':x?.days===2?'모레 ':'내일 ')+name+' 참석 투표',join:'신규 가입 신청'}[type]
  if(!title)return
  const details=x?[x.date.slice(5).replace('-','/'),x.time,x.team].join(' · '):''
  return {type,id:x?.id,title:'해피니스 · '+title,body:type==='join'?'새 가입 신청을 확인해 주세요.':details+(type==='score'?' · '+x.score.join(' : '):type==='remind'?' · 참석 여부를 알려주세요.':'')}
@@ -104,16 +104,20 @@ export async function dispatch(store,owner,message,send){
   if(message.type==='remind')return !game.score&&!game.att&&game.votes[d.slot]==null
   return true
  })
+ return deliverBatch(store,state,targets,message,send,expired)
+}
+async function deliverBatch(store,state,targets,message,send,expired){
+ const sent=new Set()
  let failed=0
  await Promise.all(Array.from({length:Math.min(16,targets.length)},async()=>{
   while(targets.length){
    const d=targets.pop()
-   try{await deliver(state,d,message,send)}
+   try{await deliver(state,d,message,send);sent.add(d.slot)}
    catch(e){if([404,410].includes(e.statusCode))expired.add(d.sub.endpoint);else failed++}
   }
  }))
  if(expired.size)await mutate(store,s=>{s.devices=s.devices.filter(d=>!expired.has(d.sub.endpoint))})
- return {failed}
+ return {failed,sent:sent.size}
 }
 export async function forgetDeviceOwner(store,slot){
  if((await load(store))?.data)await mutate(store,s=>{s.devices=s.devices.filter(d=>d.slot!==slot)})
@@ -130,4 +134,29 @@ export async function reminders(store,owner,now=Date.now(),send){
   const lock=await store.setJSON(reminderKey,{date:x.date},old?{onlyIfMatch:old.etag}:{onlyIfNew:true})
   if(lock.modified)await dispatch(store,owner,notice('remind',{...x,days}),send)
  }
+}
+export async function manualReminder(store,uid,owner,a,send,now=Date.now()){
+ const db=await store.get('club',{type:'json'})
+ const me=db?.members.find(m=>m.uid===uid&&m.status==='active')
+ if(!me||!(uid===owner||[1,2,3].includes(me.role)))return reply({error:'임원진만 발송할 수 있습니다.'},403)
+ const x=db.games.find(g=>g.id===a.id)
+ if(!x||x.score||x.att)return reply({error:'삭제되었거나 투표가 마감된 일정입니다.'},409)
+ const schedule=[x.date,x.time,x.team,x.kind]
+ if(JSON.stringify(a.schedule)!==JSON.stringify(schedule))return reply({error:'일정이 변경됐어요. 새로고침 후 다시 확인해 주세요.'},409)
+ const slots=new Set(db.members.filter(m=>m.status==='active'&&x.votes[m.slot]==null).map(m=>m.slot))
+ const state=(await load(store))?.data
+ const targets=(state?.devices||[]).filter(d=>slots.has(d.slot)&&d.topics.includes('remind'))
+ const count={missing:slots.size,eligible:new Set(targets.map(d=>d.slot)).size}
+ if(a.op==='reminderPreview'||!targets.length)return reply({...count,sent:0})
+ if(a.op!=='reminderSend')return reply({error:'잘못된 요청입니다.'},400)
+ // Keep manual requests independent of both scheduled reminders.
+ const key='manual-reminder-'+x.id
+ const prior=await store.getWithMetadata(key,{type:'json'})
+ const wait=()=>reply({error:'방금 이 일정에 알림을 보냈어요. 중복 발송 방지를 위해 30초 후 다시 시도해 주세요.'},429)
+ if(prior&&now-prior.data.at<30000)return wait()
+ const lock=await store.setJSON(key,{at:now},prior?{onlyIfMatch:prior.etag}:{onlyIfNew:true})
+ if(!lock.modified)return wait()
+ const message=notice('remind',{...x,days:0})
+ const {sent,failed}=await deliverBatch(store,state,targets,message,send,new Set())
+ return reply({...count,sent,failed})
 }

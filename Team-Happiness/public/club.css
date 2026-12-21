@@ -184,3 +184,9 @@ section.calendar{padding:14px 9px}
 #pop:has(.guide)>.row:first-child{position:sticky;top:-1px;background:white;box-shadow:0 -24px white;border-bottom:1px solid #eee3e8;padding:6px 0 12px}
 @media(max-width:980px){.clubBrand{gap:5px}.guideBtn{font-size:13px;padding:8px}header>div{gap:6px}}
 @media(max-width:370px){.clubBrand .logo{width:64px;height:54px}header>div{padding-inline:10px}}
+
+#pop .recordHeader{gap:8px;align-items:center}
+.recordHeader h2{flex:1;min-width:0;font-size:18px;overflow-wrap:anywhere}
+.recordHeader button{flex:none}
+.recordHeader .removeRecord{border:1px solid #facbd9;background:#fff2f5;color:#b11843;border-radius:10px;padding:9px 11px;font-size:14px;white-space:nowrap}
+@media(max-width:440px){.recordHeader button:last-child span{display:none}.recordHeader h2{font-size:16px}.recordHeader button:last-child{width:30px;height:38px}}

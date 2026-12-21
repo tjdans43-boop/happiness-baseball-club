@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {generateRequestDetails,generateVAPIDKeys} from 'web-push'
 import {randomBytes} from 'node:crypto'
-import {deviceAction,dispatch,notice,reminders} from '../lib/push.mjs'
+import {manualReminder,deviceAction,dispatch,notice,reminders} from '../lib/push.mjs'
 import {serve} from '../lib/club.mjs'
 import vm from 'node:vm'
 import {readFileSync} from 'node:fs'
@@ -131,4 +131,31 @@ test('감독만 승인 요청 수신, 연속 입력 중복 방지, 승인 후 �
  await s.setJSON('club',current)
  await dispatch(s,'a',notice('approval',{...game,slot:2,category:'b'}),send)
  assert.equal(sent.length,3)
+})
+test('경기·훈련 수동 알림 권한, 미정 제외, 재확인, 중복 방지, 자동 알림 독립',async()=>{
+ for(const kind of [1,2]){
+  const s=await initial(),db=await s.get('club'),sent=[]
+  const x=db.games[0]
+  x.kind=kind
+  db.members.push({uid:'e',status:'active',slot:4,role:0},{uid:'f',status:'active',slot:5,role:3})
+  await s.setJSON('club',db)
+  for(const uid of ['a','b','c','e'])await register(s,uid,['remind'])
+  await register(s,'f',['game'])
+  const send=(d,m)=>sent.push([d.endpoint,JSON.parse(m)])
+  const call=(uid,op='reminderPreview',now=50000)=>manualReminder(s,uid,'a',{id:1,op,schedule:[x.date,x.time,x.team,kind]},send,now)
+  for(const uid of ['e','d'])assert.equal((await call(uid,'reminderSend')).status,403)
+  for(const uid of ['a','b','c','f'])assert.deepEqual(await (await call(uid)).json(),{missing:4,eligible:3,sent:0})
+  assert.equal(sent.length,0)
+  x.votes[0]=1;x.votes[2]=2
+  await s.setJSON('club',db)
+  const results=await Promise.all([call('b','reminderSend'),call('f','reminderSend')])
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,429])
+  assert.equal(sent.length,1);assert.equal(sent[0][0],endpoint('e'))
+  assert.equal(sent[0][1].title,'해피니스 · '+(kind===2?'훈련':'경기')+' 참석 투표')
+  await reminders(s,'a',Date.parse('2026-12-21T19:00:00+09:00'),send)
+  assert.equal(sent.length,2)
+  if(kind===2)x.att=[true];else x.score=[1,0]
+  await s.setJSON('club',db)
+  assert.equal((await call('a','reminderSend',90000)).status,409)
+ }
 })
