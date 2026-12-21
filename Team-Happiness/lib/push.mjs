@@ -1,3 +1,4 @@
+import {voteClosed} from './club.mjs'
 import * as push from 'web-push'
 import {z} from 'zod'
 
@@ -101,7 +102,7 @@ export async function dispatch(store,owner,message,send){
   if(!d.topics.includes(message.type==='cancel'?'change':message.type))return false
   if(message.type==='approval')return m.role===1&&!!game?.pending?.[message.slot]?.[message.category]
   if(message.type==='join')return m.uid===owner||m.role===1
-  if(message.type==='remind')return !game.score&&!game.att&&game.votes[d.slot]==null
+  if(message.type==='remind')return !voteClosed(game)&&game.votes[d.slot]==null
   return true
  })
  return deliverBatch(store,state,targets,message,send,expired)
@@ -127,7 +128,7 @@ export async function reminders(store,owner,now=Date.now(),send){
  const dates=[1,2].map(days=>new Date(+now+(9+24*days)*3600000).toISOString().slice(0,10))
  for(const x of db?.games||[]){
   const days=dates.indexOf(x.date)+1
-  if(!days||x.score||x.att)continue
+  if(!days||voteClosed(x))continue
   const reminderKey='push-reminder-'+x.id+(days===2?'-2':'')
   const old=await store.getWithMetadata(reminderKey,{type:'json'})
   if(old?.data.date===x.date)continue
@@ -140,7 +141,8 @@ export async function manualReminder(store,uid,owner,a,send,now=Date.now()){
  const me=db?.members.find(m=>m.uid===uid&&m.status==='active')
  if(!me||!(uid===owner||[1,2,3].includes(me.role)))return reply({error:'임원진만 발송할 수 있습니다.'},403)
  const x=db.games.find(g=>g.id===a.id)
- if(!x||x.score||x.att)return reply({error:'삭제되었거나 투표가 마감된 일정입니다.'},409)
+ if(!x)return reply({error:'해당 일정을 찾을 수 없어요. 새로고침 후 다시 확인해 주세요.'},409)
+ if(voteClosed(x))return reply({error:x.score?'경기 결과가 저장되어 투표가 마감됐어요.':'훈련 출석이 확정되어 투표가 마감됐어요.'},409)
  const schedule=[x.date,x.time,x.team,x.kind]
  if(JSON.stringify(a.schedule)!==JSON.stringify(schedule))return reply({error:'일정이 변경됐어요. 새로고침 후 다시 확인해 주세요.'},409)
  const slots=new Set(db.members.filter(m=>m.status==='active'&&x.votes[m.slot]==null).map(m=>m.slot))

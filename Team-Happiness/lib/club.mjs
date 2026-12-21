@@ -137,6 +137,10 @@ function removeMembership(games,m,purge){
   x.rev++
  }
 }
+// A legacy attendance sheet closed training only. Game voting closes on a final score.
+export function voteClosed(x){
+ return !!(x.score||(x.kind===2&&x.att))
+}
 export async function serve(store,uid,ownerUID,a,photoId,notify){
  for(let attempt=0;attempt<5;attempt++){
  const previous=await store.getWithMetadata('club',{type:'json'})
@@ -279,7 +283,7 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
    if(!x)return deny()
  const participant=z.number().int().refine(i=>i>=0?playing(roster[i])||x.line.some(r=>r[0]===i)||x.subs.some(r=>r.id===i):Object.hasOwn(x.guests||{},String(i)))
  if(a.op==='vote'){
- if(x.score||x.kind===2&&x.att)return fail('투표가 마감됐습니다.')
+ if(voteClosed(x))return fail('투표가 마감됐습니다.')
  const priorVote=x.votes[me.slot]
  x.votes[me.slot]=nat.max(2).parse(v.vote);x.notes[me.slot]=text.parse(v.note)
  // A fresh vote supersedes only that player's old manual entry.

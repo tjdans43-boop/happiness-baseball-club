@@ -159,3 +159,23 @@ test('경기·훈련 수동 알림 권한, 미정 제외, 재확인, 중복 방�
   assert.equal((await call('a','reminderSend',90000)).status,409)
  }
 })
+test('V27 어제 경기의 기존 출석표가 있어도 신규 가입자는 알림을 받고 투표할 수 있다',async()=>{
+ const s=await initial(),db=await s.get('club'),x=db.games[0]
+ const now=Date.parse('2026-12-21T18:41:00+09:00')
+ Object.assign(x,{date:'2026-12-20',votes:{0:1,1:0},att:[false,true],notes:{},records:{},subs:[],plays:{},line:[]})
+ db.members[2].role=0
+ await s.setJSON('club',db)
+ for(const uid of ['a','b','c'])await register(s,uid,['remind'])
+ const sent=[],send=(device,msg)=>sent.push([device.endpoint,JSON.parse(msg).id])
+ const call=op=>manualReminder(s,'a','a',{op,id:x.id,schedule:[x.date,x.time,x.team,x.kind]},send,now)
+ assert.deepEqual(await (await call('reminderPreview')).json(),{missing:1,eligible:1,sent:0})
+ assert.equal((await (await call('reminderSend')).json()).sent,1)
+ assert.deepEqual(sent,[[endpoint('c'),1]])
+ assert.equal((await serve(s,'c','a',{op:'vote',id:1,data:{vote:0,note:''}})).status,200)
+ const stored=(await s.get('club')).games[0]
+ assert.equal(stored.votes[2],0)
+ assert.deepEqual(stored.att,[false,true])
+ assert.equal((await (await call('reminderPreview')).json()).missing,0)
+ await reminders(s,'a',now,send)
+ assert.equal(sent.length,1)
+})
