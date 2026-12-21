@@ -111,3 +111,5 @@
 .paRow input{flex:1;min-width:0;font-size:16px;margin:0;padding:8px}
 .paRow button{font-size:13px;padding:8px 4px}
 .board button.cell{white-space:nowrap;line-height:1.65;text-align:center}
+.pushChoices label{display:flex;align-items:center;gap:12px;border-bottom:1px solid #f1e9eb;padding:11px 0;font-size:15px}
+.pushChoices input[type=checkbox]{width:21px;height:21px;accent-color:#cb2859;flex:none;margin:0}

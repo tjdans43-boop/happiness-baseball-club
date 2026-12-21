@@ -1,3 +1,4 @@
+import {deviceAction,dispatch,notice,forgetDeviceOwner} from '../../lib/push.mjs'
 import {getStore} from '@netlify/blobs'
 import {initializeApp,getApps} from 'firebase-admin/app'
 import {getAuth} from 'firebase-admin/auth'
@@ -23,7 +24,9 @@ export default async function team(req){
    const store=getStore({name:'team-happiness',consistency:'strong'})
    const body=req.method==='POST'?await req.json():undefined
    if(body!==undefined&&(!body||typeof body.op!=='string'))return reply({error:'잘못된 요청입니다.'},400)
-   return await serve(store,user.uid,owner,body,url.searchParams.get('photo'))
+   if(body?.op.startsWith('push'))return await deviceAction(store,user.uid,body)
+   return await serve(store,user.uid,owner,body,url.searchParams.get('photo'),(type,x)=>
+    type==='forget'?forgetDeviceOwner(store,x):dispatch(store,owner,notice(type,x)))
  }catch(e){
    if(e instanceof ZodError||e instanceof SyntaxError)return reply({error:'입력값과 숫자 범위를 확인해 주세요.'},400)
    console.error('team service',e.name)

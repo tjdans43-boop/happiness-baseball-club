@@ -529,7 +529,7 @@ function gameRow([x,i]){
 function games(){
  let t=g.kind===2
  let actions=t?'<div class="split mt">'+(!g.att?btn('실제 출석','attend()'):'')+btn('훈련 출석부','practiceStats()')+'</div>':'<div class="split mt">'+btn('라인업','go(2)')+btn('실제 출석','attend()')+btn(g.score?'결과 수정':'경기 종료','score()')+'</div>'
- return '<div class="grid"><div class="stack">'+box(heading('경기·훈련 일정')+'<div class="split mt">'+btn(icon(9)+'경기 등록','newGame()')+btn(icon(9)+'훈련 등록','newGame(2)','btn primary')+'</div><div class="mt">'+eventSelect('changeGame')+'</div><p class="chip mt">'+eventKind(g)+'</p><h2 class="mt">'+(t?'':'Happiness vs ')+esc(g.team)+'</h2><p>'+day(g)+' '+g.time+' · '+esc(g.place)+'</p><p class="muted">'+esc(g.info)+'</p>'+actions+(D.manager?btn(t?'훈련 삭제':'경기 삭제','confirmDeleteEvent()','btn wide mt pink'):'') )+voteBox()+(!t&&!g.score?box(scoreLink()):'')+'</div>'+box(heading('전체 일정')+join(list().map(gameRow)))+'</div>'
+ return '<div class="grid"><div class="stack">'+box(heading('경기·훈련 일정')+'<div class="split mt">'+btn(icon(9)+'경기 등록','newGame()')+btn(icon(9)+'훈련 등록','newGame(2)','btn primary')+'</div><div class="mt">'+eventSelect('changeGame')+'</div><p class="chip mt">'+eventKind(g)+'</p><h2 class="mt">'+(t?'':'Happiness vs ')+esc(g.team)+'</h2><p>'+day(g)+' '+g.time+' · '+esc(g.place)+'</p><p class="muted">'+esc(g.info)+'</p>'+actions+(staff&&!g.score&&!g.att?btn('일정 수정','editSchedule()','btn wide mt'):'')+(D.manager?btn(t?'훈련 삭제':'경기 삭제','confirmDeleteEvent()','btn wide mt pink'):'') )+voteBox()+(!t&&!g.score?box(scoreLink()):'')+'</div>'+box(heading('전체 일정')+join(list().map(gameRow)))+'</div>'
 }
 function confirmDeleteEvent(){
  if(!D.manager||!g||busy)return
@@ -561,8 +561,95 @@ function gate(body){
  $('nav').innerHTML='';$('#who').innerHTML='';$('#who').disabled=true
  $('main').innerHTML='<div style="max-width:500px;margin:4vh auto" class="stack"><section class="hero"><span class="tag">배방야구연합회</span><h1>Team<br>Happiness</h1><p>천안 해피니스 야구단</p></section>'+box(body)+'</div>'
 }
-function signout(){return btn('로그아웃','googleLogout()','btn wide mt')}
-function account(){if(D?.state!=='active')return;modal('내 프로필',avatar(P[M])+'　'+who(M)+' · '+(D.owner?'최고 관리자':roles[P[M].role])+btn('내 정보 수정','edit(M)','btn wide mt')+btn('내 기록 입력','recordPick()','btn wide mt')+(D.manager?btn('가입 신청 관리 ('+D.waiting.length+')','review()','btn wide mt'):'')+btn('새로고침','closePop();syncTeam()','btn wide mt')+signout())}
+const pushNames={game:'경기 참석 투표',practice:'훈련 참석 투표',change:'일정 변경·취소',remind:'미투표 알림 · 전날 오후 7시',line:'선발 라인업 확정',score:'경기 결과',mom:'MOM 선정',join:'신규 가입 신청'}
+function pushSupported(){
+ return !!(window.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window)
+}
+async function pushSettings(){
+ if(!pushSupported())return modal('알림 설정','<p class="mt">아이폰은 Safari에서 공유 → 홈 화면에 추가 → 웹 앱으로 열기를 켠 뒤 홈 아이콘으로 실행하세요. 갤럭시는 Chrome에서 열어 주세요.</p>')
+ modal('알림 설정','<p class="mt" id="checkingPush">이 기기의 설정을 확인하고 있어요.</p>')
+ const marker=$('#checkingPush')
+ try{
+  await navigator.serviceWorker.register('/push-sw.js',{scope:'/'})
+  const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('알림 준비가 지연되고 있어요. 웹앱을 닫았다가 다시 실행하세요.')),15000))])
+  const sub=await reg.pushManager.getSubscription()
+  const info=await request({op:'pushInfo',endpoint:sub?.endpoint})
+  if(!marker.isConnected||!$('#pop').open)return
+  const on=!!sub&&info.topics.length>0&&Notification.permission==='granted'
+  const blocked=Notification.permission==='denied'
+  const topics=info.topics.length?info.topics:['game','practice','change','remind','line','score','mom','join']
+  const items=Object.keys(pushNames).filter(k=>k!=='join'||D.manager)
+  modal('알림 설정','<p class="mt '+(on?'pink':'muted')+'">'+(blocked?'알림이 차단됐어요. 기기 또는 브라우저 설정에서 해피니스 알림을 허용하세요.':on?'이 기기에서 알림을 받고 있어요.':'이 기기에서 받을 알림을 선택하세요.')+'</p>'+
+   '<div class="pushChoices">'+join(items.map(k=>'<label><input type="checkbox" value="'+k+'" '+(topics.includes(k)?'checked':'')+'>'+pushNames[k]+'</label>'))+'</div>'+
+   '<p id="pushStatus" class="pink" role="status"></p>'+
+   (blocked?'':'<button class="btn wide primary mt" id="pushSave">'+(on?'알림 설정 저장':'알림 켜기')+'</button>')+
+   (on?'<button class="btn wide mt" id="pushTest">테스트 알림 보내기</button>':'')+
+   (sub?'<button class="btn wide mt" id="pushOff">이 기기 알림 끄기</button>':'')+
+   '<p class="muted mt">일정명과 시간이 잠금 화면에 표시될 수 있어요. 알림 설정은 기기마다 따로 저장됩니다.</p>')
+  const status=$('#pushStatus')
+  function action(id,fn){
+   const button=$(id)
+   if(!button)return
+   button.onclick=async()=>{
+    button.disabled=true
+    try{await fn()}catch(e){status.textContent=e.message||'알림 설정에 실패했습니다.'}
+    finally{button.disabled=false}
+   }
+  }
+  action('#pushSave',async()=>{
+   const selected=Array.from(document.querySelectorAll('.pushChoices input:checked'),el=>el.value)
+   if(!selected.length)throw Error('받을 알림을 하나 이상 선택하세요.')
+   if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted')throw Error('기기에서 알림을 허용해 주세요.')
+   const raw=info.publicKey.replace(/-/g,'+').replace(/_/g,'/')
+   const key=Uint8Array.from(atob(raw),ch=>ch.charCodeAt(0))
+   let device=await reg.pushManager.getSubscription()
+   const old=device?.options?.applicationServerKey
+   if(old&&new Uint8Array(old).join()!==key.join()){await device.unsubscribe();device=null}
+   device??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})
+   await request({op:'pushSave',subscription:device.toJSON(),publicKey:info.publicKey,topics:selected})
+   await pushSettings()
+   say('이 기기의 알림을 설정했습니다')
+  })
+  action('#pushTest',async()=>{
+   await request({op:'pushTest',endpoint:sub.endpoint})
+   status.textContent='테스트 알림을 전송했습니다. 알림 센터를 확인하세요.'
+  })
+  action('#pushOff',async()=>{
+   await request({op:'pushOff',endpoint:sub.endpoint})
+   await sub.unsubscribe()
+   closePop();say('이 기기 알림을 껐습니다')
+  })
+ }catch(e){marker.textContent=e.message||'알림 설정을 불러오지 못했어요.'}
+}
+async function clubLogout(){
+ if(pushSupported()){
+  try{
+   const reg=await navigator.serviceWorker.getRegistration('/')
+   const sub=await reg?.pushManager.getSubscription()
+   if(sub){
+    try{await request({op:'pushOff',endpoint:sub.endpoint})}finally{await sub.unsubscribe()}
+   }
+  }catch{alert('이 기기의 알림 해제를 확인하지 못했어요. 공용 기기라면 브라우저 설정에서 알림을 차단하세요.')}
+ }
+ await googleLogout()
+}
+function openPushLink(){
+ const url=new URL(location.href),view=url.searchParams.get('view'),event=url.searchParams.get('event')
+ if(!event&&!view)return
+ url.searchParams.delete('event');url.searchParams.delete('view')
+ history.replaceState(null,'',url)
+ if(view==='join'){if(D.manager)review();return}
+ const index=G.findIndex(x=>x.id===Number(event))
+ if(index<0){go(1);if(event)say('삭제된 일정입니다');return}
+ go(view==='line'?2:['score','mom'].includes(view)?5:1,index)
+}
+function editSchedule(){
+ if(!staff||g.score||g.att)return
+ modal('일정 수정',form(inp(g.kind===2?'훈련명':'상대 팀','team',g.team)+inp('날짜','date',g.date,'date')+inp('시작 시간','time',g.time,'time')+inp('장소','place',g.place)+inp('전달 사항','info',g.info,'text','maxlength=150')+'<p class="muted full">수정하면 일정 변경 알림을 받는 팀원에게 알려요. 참석 투표는 유지됩니다.</p>','수정하고 알리기'))
+ bind(data=>update('editEvent',data,'일정을 수정했습니다'))
+}
+function signout(){return btn('로그아웃','clubLogout()','btn wide mt')}
+function account(){if(D?.state!=='active')return;modal('내 프로필',avatar(P[M])+'　'+who(M)+' · '+(D.owner?'최고 관리자':roles[P[M].role])+btn('내 정보 수정','edit(M)','btn wide mt')+btn('알림 설정','pushSettings()','btn wide mt')+btn('내 기록 입력','recordPick()','btn wide mt')+(D.manager?btn('가입 신청 관리 ('+D.waiting.length+')','review()','btn wide mt'):'')+btn('새로고침','closePop();syncTeam()','btn wide mt')+signout())}
 function review(){modal('가입 신청 관리',join(D.waiting.map(p=>'<div class="list"><b>'+p.num+' '+esc(p.n)+'</b> · 희망 '+roles[p.role]+'<label>승인할 직책<select id="role'+p.id+'">'+opts(roles,0)+'</select></label><div class="split mt">'+btn('수정 요청','approve('+p.id+',true)')+btn('승인','approve('+p.id+',false)','btn primary')+'</div></div>'))||'대기 중인 가입 신청이 없습니다.')}
 function approve(id,reject){let role=+$('#role'+id).value;if(!reject&&role&&!confirm(role===1?'감독은 라인업 작성, 가입 승인, 직책 변경, 팀 계좌와 모든 경기 기록을 관리할 수 있습니다. 승인할까요?':roles[role]+' 권한을 부여할까요?'))return;send({op:'approve',id,reject,role,rev:D.waiting.find(p=>p.id===id).rev},reject?'수정 요청 완료':'가입 승인 완료')}
 function update(op,data,t){send({op,data,id:g.id,rev:g.rev},t)}
@@ -592,6 +679,7 @@ async function syncTeam(auto=false,after){
  if(after)after()
  if(!G[gi])gi=0
  render()
+ openPushLink()
  }catch(e){if(!auto){gate('<h2>연결을 확인해 주세요</h2><p>'+esc(e.message)+'</p>'+btn('다시 연결','location.reload()','btn wide mt'));return false}}
 }
 async function send(body,t,after){
@@ -600,7 +688,7 @@ async function send(body,t,after){
  try{let r=await request(body)
  if(r.signin){location.reload();return}
  closePop();draft=null
- if(await syncTeam(false,()=>after?.(r))!==false){if(r.photoWarning)modal('사진 삭제 확인 필요','변경은 반영됐지만 이전 사진 파일을 삭제하지 못했습니다.');else say(t)}
+ if(await syncTeam(false,()=>after?.(r))!==false){if(r.photoWarning)modal('사진 삭제 확인 필요','변경은 반영됐지만 이전 사진 파일을 삭제하지 못했습니다.');else say(r.pushWarning?'저장 완료 · 일부 알림 전송 실패':t)}
  }catch(e){if($('#pop').open){let node=$('#error')||document.createElement('p');node.className='pink';node.textContent=e.message;$('#pop').append(node);node.scrollIntoView()}else{if(body.op!=='line'){draft=null;await syncTeam()}say(e.message)}}
  finally{busy=false;document.body.classList.remove('saving')}
 }

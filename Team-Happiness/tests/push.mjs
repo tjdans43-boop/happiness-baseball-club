@@ -1,0 +1,85 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {generateRequestDetails,generateVAPIDKeys} from 'web-push'
+import {randomBytes} from 'node:crypto'
+import {deviceAction,dispatch,notice,reminders} from '../lib/push.mjs'
+import {serve} from '../lib/club.mjs'
+import vm from 'node:vm'
+import {readFileSync} from 'node:fs'
+
+function setup(){
+ const map=new Map()
+ let revision=1
+ const store={
+  async getWithMetadata(k){return structuredClone(map.get(k)||null)},
+  async get(k){return structuredClone(map.get(k)?.data)},
+  async setJSON(k,data,opts={}){
+   if(opts.onlyIfNew&&map.has(k)||opts.onlyIfMatch&&map.get(k)?.etag!==opts.onlyIfMatch)return {modified:false}
+   map.set(k,{data:structuredClone(data),etag:String(++revision)})
+   return {modified:true}
+  }
+ }
+ return store
+}
+const game={id:1,date:'2026-12-22',time:'10:00',team:'상대',kind:1,place:'구장',info:'',votes:{1:0},rev:0}
+async function initial(){
+ const store=setup()
+ await store.setJSON('club',{members:['a','b','c','d'].map((uid,slot)=>({uid,slot,role:slot,status:slot===3?'retired':'active'})),games:[game]})
+ return store
+}
+const endpoint=id=>'https://web.push.apple.com/test'+id
+async function register(store,id,topics){
+ const {publicKey}=await (await deviceAction(store,id,{op:'pushInfo'})).json()
+ const subscription={endpoint:endpoint(id),keys:{p256dh:generateVAPIDKeys().publicKey,auth:randomBytes(16).toString('base64url')}}
+ assert.equal((await deviceAction(store,id,{op:'pushSave',subscription,publicKey,topics})).status,200)
+}
+test('기기 설정, 가입 권한, 종류별 발송, 만료와 해제',async()=>{
+ const s=await initial(),sent=[]
+ const send=(sub,payload,opts)=>{const req=generateRequestDetails(sub,payload,opts);assert.ok(req.body.length);sent.push(sub.endpoint)}
+ assert.equal((await deviceAction(s,'d',{op:'pushInfo'})).status,403)
+ await register(s,'a',['game','join'])
+ await register(s,'b',['practice','join'])
+ await register(s,'c',['join','game'])
+ const info=await (await deviceAction(s,'a',{op:'pushInfo',endpoint:endpoint('a')})).json()
+ assert.deepEqual(Object.keys(info).sort(),['publicKey','topics'])
+ await dispatch(s,'a',notice('game',game),send)
+ assert.deepEqual(sent.splice(0),[endpoint('c'),endpoint('a')])
+ await dispatch(s,'a',notice('join'),send)
+ assert.deepEqual(sent.splice(0),[endpoint('b'),endpoint('a')])
+ await dispatch(s,'a',notice('practice',{...game,kind:2}),send)
+ assert.deepEqual(sent.splice(0),[endpoint('b')])
+ const a={op:'pushTest',endpoint:endpoint('a')}
+ assert.equal((await deviceAction(s,'a',a,send)).status,200)
+ assert.equal((await deviceAction(s,'a',a,send)).status,429)
+ await deviceAction(s,'a',{...a,op:'pushOff'})
+ await dispatch(s,'a',notice('game',game),()=>{throw {statusCode:410}})
+ assert.equal((await s.get('webpush-v1')).devices.length,1)
+})
+test('전날 미투표자만 한 번 알림',async()=>{
+ const s=await initial(),sent=[]
+ for(const id of ['a','b'])await register(s,id,['remind'])
+ const run=()=>reminders(s,'a',Date.parse('2026-12-21T19:00:00+09:00'),d=>sent.push(d.endpoint))
+ await run();await run()
+ assert.deepEqual(sent,[endpoint('a')])
+})
+test('저장 후에만 알림을 실행하고 발송 실패 시에도 일정 보존',async()=>{
+ const s=await initial(),sent=[]
+ const act=a=>serve(s,'a','a',a,undefined,(t,x)=>{sent.push([t,x.id]);throw Error()})
+ const r=await act({op:'create',data:{...game,kind:2}})
+ assert.equal((await r.json()).pushWarning,true)
+ assert.equal((await s.get('club')).games.length,2)
+ await act({op:'editEvent',id:2,rev:0,data:{...game,time:'11:00'}})
+ assert.equal((await act({op:'deleteEvent',id:2,rev:0})).status,409)
+ await act({op:'deleteEvent',id:2,rev:1})
+ assert.deepEqual(sent,[['practice',2],['change',2],['cancel',2]])
+})
+test('알림 열기 → 해당 투표 화면',async()=>{
+ const events={}
+ let notification,link
+ const origin='https://happiness-baseball.netlify.app'
+ const self={location:{origin},clients:{openWindow:url=>link=url},registration:{showNotification:(_,n)=>notification=n},addEventListener:(k,f)=>events[k]=f}
+ vm.runInNewContext(readFileSync(new URL('../public/push-sw.js',import.meta.url),'utf8'),{self,URL})
+ events.push({data:{json:()=>notice('game',game)},waitUntil(){}})
+ events.notificationclick({notification:{...notification,close(){}},waitUntil(){}})
+ assert.equal(link,origin+'/?event=1')
+})
