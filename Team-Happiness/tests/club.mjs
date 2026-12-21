@@ -281,3 +281,100 @@ test('V10 진행 점수와 종료 권한, 이닝 보호, 투수 결정',async()=
  await act(3,'score',{...data,score:[0,1]})
  await act(3,'decision',2)
 })
+
+test('V11 가입 이후 경기별 임시 선수 연결, 충돌과 중복 방지',async()=>{
+ let state
+ const store={async getWithMetadata(){return structuredClone(state)},async setJSON(k,data){state={data:structuredClone(data),etag:crypto.randomUUID()};return {modified:true}}}
+ async function call(id,a,status=200){const r=await serve(store,String(id),'0',a);const d=await r.json();assert.equal(r.status,status,JSON.stringify(d));return d}
+ for(let i=0;i<5;i++){
+  await call(i,{op:'profile',data:{n:i===4?'김도윤':'선수'+i,num:i,p:0,q:9,e:0,hand:0,born:'',school:'',role:0}})
+  if(i&&i!==4)await call(0,{op:'approve',id:i+1,rev:1,role:i})
+ }
+ for(let id=1;id<=3;id++){
+  await call(0,{op:'create',data:{kind:1,team:'연습 상대'+id,date:'2026-12-0'+id,time:'10:00',place:'구장',info:''}})
+  const slots=Array.from({length:9},(_,i)=>[-i-1,i])
+  const guests=Object.fromEntries(slots.map(([i])=>[i,i===-1?'김도윤':'용병'+(-i)]))
+  await call(1,{op:'line',id,rev:0,data:{slots,guests,bench:[],pub:true,dh:false}})
+  await call(1,{op:'record',id,rev:1,slot:-1,data:{b:null,p:[6,1,0,2,0,0,0,0],ok:true}})
+  await call(3,{op:'playCell',id,rev:2,slot:-1,inning:1,data:'홈런'})
+  await call(1,{op:'subs',id,rev:3,data:[{slot:0,out:-1,id:1,inning:3,half:0,kind:3,k:0}]})
+  await call(0,{op:'score',id,rev:4,data:{score:[2,0],board:[[],[]],away:0,err:0,other:Array(6).fill(0),win:'',loss:''}})
+  await call(1,{op:'mom',id,rev:5,data:-1})
+  await call(0,{op:'decision',id,rev:6,slot:-1,data:1})
+ }
+ assert.equal((await call(0)).links.length,0)
+ await call(0,{op:'approve',id:5,rev:1,role:0})
+ const snapshot=await call(1)
+ assert.equal(snapshot.links.length,3)
+ const data=[1,2].map(id=>({id,rev:7,guest:-1}))
+ const op={op:'linkGuest',slot:4,rev:snapshot.players[4].rev,separate:false,data}
+ for(const i of [2,3,4]){assert.equal((await call(i)).links,undefined);await call(i,op,403)}
+ await call(1,{...op,data:[data[0],{...data[1],guest:-2}]},409)
+ assert.equal((await call(1)).games[0].mom,-1)
+ await call(0,{...op,separate:true,data:[data[0]]})
+ assert.equal((await call(0)).links[0].separate,true)
+ await call(1,op,409)
+ data[0].rev++
+ await call(1,op)
+ await call(1,op,409)
+ const read=await call(4)
+ for(const x of read.games.slice(0,2)){
+  assert.equal(x.mom,4);assert.equal(x.decisions[4],1)
+  assert.equal(x.guests[-1],undefined);assert.equal(x.plays[4][1],'홈런')
+  assert.equal(x.records[4].b[4],1);assert.equal(x.records[4].p[0],6)
+  assert.equal(x.records[-1],undefined)
+  assert.equal(x.line[0][0],4);assert.equal(x.slots[0][0],4)
+  assert.equal(x.subs[0].out,4);assert.equal(x.subs[0].slot,0)
+ }
+ assert.equal(read.games[2].mom,-1)
+ await call(1,{op:'record',id:3,rev:7,slot:4,data:{b:null,p:[3,0,0,0,0,0,0],ok:true}})
+ assert.equal((await call(0)).links[0].blocked,true)
+ await call(0,{...op,data:[{id:3,rev:8,guest:-1}]},400)
+})
+
+test('V12 등판 순서만 변경 · 권한, 경기별 유지, 중복 방지, 임시 선수 연결',async()=>{
+ let state
+ const store={async getWithMetadata(){return structuredClone(state)},async setJSON(k,data){state={data:structuredClone(data),etag:crypto.randomUUID()};return {modified:true}}}
+ async function call(id,a,status=200){const r=await serve(store,String(id),'0',a);const d=await r.json();assert.equal(r.status,status,JSON.stringify(d));return d}
+ for(let i=0;i<5;i++){
+  await call(i,{op:'profile',data:{n:i===4?'김도윤':'선수'+i,num:i,p:0,q:9,e:0,hand:0,born:'',school:'',role:0}})
+  if(i&&i!==4)await call(0,{op:'approve',id:i+1,rev:1,role:i})
+ }
+ for(let id=1;id<=3;id++){
+  await call(0,{op:'create',data:{kind:1,team:'연습 상대'+id,date:'2026-12-0'+id,time:'10:00',place:'구장',info:''}})
+  const slots=Array.from({length:9},(_,i)=>[-i-1,i])
+  const guests=Object.fromEntries(slots.map(([i])=>[i,i===-1?'김도윤':'용병'+(-i)]))
+  await call(1,{op:'line',id,rev:0,data:{slots,guests,bench:[],pub:true,dh:false}})
+  await call(1,{op:'record',id,rev:1,slot:-1,data:{b:null,p:[6,1,0,2,0,0,0,0],ok:true}})
+  await call(3,{op:'playCell',id,rev:2,slot:-1,inning:1,data:'홈런'})
+  await call(1,{op:'subs',id,rev:3,data:[{slot:0,out:-1,id:1,inning:3,half:0,kind:3,k:0}]})
+  await call(0,{op:'score',id,rev:4,data:{score:[2,0],board:[[],[]],away:0,err:0,other:Array(6).fill(0),win:'',loss:''}})
+  await call(1,{op:'mom',id,rev:5,data:-1})
+  await call(0,{op:'decision',id,rev:6,slot:-1,data:1})
+ }
+ assert.equal((await call(0)).links.length,0)
+ await call(0,{op:'approve',id:5,rev:1,role:0})
+ const snapshot=await call(1)
+ assert.equal(snapshot.links.length,3)
+
+ const before=snapshot.games[0]
+ let rev=before.rev
+ async function sort(user,data,status=200){
+  await call(user,{op:'pitchOrder',id:1,rev,data},status)
+  if(status===200)rev++
+ }
+ await sort(4,[1,-1],403)
+ await sort(1,[-1,-1],400)
+ await sort(1,[1,3],400)
+ await sort(1,[1],400)
+ for(const id of [0,1,2,3])await sort(id,[1,-1])
+ await call(1,{op:'pitchOrder',id:1,rev:rev-1,data:[-1,1]},409)
+ const read=await call(1)
+ assert.deepEqual(read.games[0],{...before,rev,pitchOrder:[1,-1]})
+ assert.equal(read.games[1].pitchOrder,undefined)
+ await call(1,{op:'linkGuest',slot:4,rev:snapshot.players[4].rev,separate:false,data:[{id:1,rev,guest:-1}]})
+ const linked=(await call(0)).games[0]
+ assert.deepEqual(linked.pitchOrder,[1,4])
+ assert.equal(linked.decisions[4],1)
+ assert.equal(linked.mom,4)
+})

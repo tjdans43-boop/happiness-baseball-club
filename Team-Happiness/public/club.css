@@ -92,3 +92,15 @@
 .mom p,#momPreview p{font-size:14px;line-height:1.7;word-break:keep-all}
 .mom .av{background:#ffe7ad;color:#67421b}
 .mom .pink{font-size:14px}
+
+.linkGame{display:flex;gap:12px;align-items:center;border:1px solid #eee4e8;border-radius:14px;margin:12px 0;padding:14px;cursor:pointer}
+.linkGame:has(:checked){background:#fff1f6;border-color:#db205c}
+.linkGame input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:#db205c}
+.linkGame small{display:block;margin-top:5px;font-size:13px;font-weight:400}
+
+.pitchItem{display:grid;grid-template-columns:auto minmax(0,1fr) 44px 44px;gap:7px;align-items:center;padding:13px 0;border-bottom:1px solid #efe8eb}
+.pitchItem b{overflow-wrap:anywhere;font-size:15px}
+.pitchItem .btn{padding:0;min-height:44px;font-size:22px;color:#b61c51;background:#fff0f5}
+.pitchItem .btn:disabled{background:#f7f5f6;color:#ccc5c8}
+.pitchRole{display:inline-block;padding:3px 7px;font-size:12px;font-weight:700;border-radius:7px;color:#af154b;background:#fff0f5}
+.board .pitchRole{margin-bottom:5px}

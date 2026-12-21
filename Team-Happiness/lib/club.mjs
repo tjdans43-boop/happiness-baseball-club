@@ -11,6 +11,52 @@ const conflict=()=>fail( '다른 팀원이 먼저 저장했습니다. 새로고�
 const deny=()=>fail('이 작업에 대한 권한이 없습니다.',403)
 // Historic games refer to immutable roster slots. Never reuse a former player's index.
 const playing=m=>m?.status==='active'
+// Guest IDs are local to one game. A name match is only a suggestion.
+const sameName=(a,b)=>a.normalize('NFC').replace(/\s/g,'')===b.normalize('NFC').replace(/\s/g,'')
+function involved(x,id){
+ return [x.line,x.slots].some(rows=>rows?.some(r=>r[0]===id))||
+  x.subs.some(s=>s.id===id||s.out===id)||x.mom===id||
+  !!(x.records[id]||x.plays[id]||x.decisions?.[id])
+}
+function suggestions(games,roster){
+ const rows=[]
+ for(const x of games){
+  if(x.kind===2)continue
+  for(const [key,n] of Object.entries(x.guests||{})){
+   const guest=Number(key)
+   if(!involved(x,guest)&&!x.bench?.includes(guest))continue
+   for(const m of roster){
+    if(!playing(m)||!sameName(n,m.profile.n))continue
+    const slot=m.slot
+    rows.push({id:x.id,guest,n,slot,blocked:involved(x,slot),
+     separate:x.separateGuests?.[guest]?.[slot]===n})
+   }
+  }
+ }
+ return rows
+}
+function moundIds(x,includeLine){
+ const ids=new Set(Object.keys(x.records).filter(id=>x.records[id]?.p).map(Number))
+ if(includeLine){
+  for(const [id,k] of x.line)if(k===0)ids.add(id)
+  for(const sub of x.subs)if(sub.k===0)ids.add(sub.id)
+ }
+ return ids
+}
+function transferGuest(x,guest,slot){
+ // Replace immutable player references, never the substitution's batting-order index.
+ const swap=id=>id===guest?slot:id
+ for(const rows of [x.line,x.slots])for(const r of rows||[])r[0]=swap(r[0])
+ for(const sub of x.subs){sub.id=swap(sub.id);sub.out=swap(sub.out)}
+ if(x.bench)x.bench=[...new Set(x.bench.filter(id=>id!==slot).map(swap))]
+ for(const map of [x.records,x.plays,x.decisions]){
+  if(map&&Object.hasOwn(map,guest)){map[slot]=map[guest];delete map[guest]}
+ }
+ if(x.pitchOrder)x.pitchOrder=x.pitchOrder.map(swap)
+ if(x.mom===guest)x.mom=slot
+ delete x.guests[guest]
+ if(x.separateGuests)delete x.separateGuests[guest]
+}
 function removeMembership(games,m,purge){
  const i=m.slot,today=new Date(Date.now()+32400000).toISOString().slice(0,10)
  for(const x of games){
@@ -59,8 +105,14 @@ export async function serve(store,uid,ownerUID,a,photoId){
     if(!owner&&me!==m)delete p.born
     return p
    })
+   if(manager)common.links=suggestions(games,roster)
    for(const x of games){
+    delete x.separateGuests
     if(!director&&!x.pub){x.line=[];x.dh=false;delete x.slots;delete x.bench;x.guests=Object.fromEntries(Object.entries(x.guests||{}).filter(([id])=>x.records[id]||x.plays[id]||+id===x.mom))}
+    if(x.pitchOrder&&!director&&!x.pub){
+     const visible=moundIds(x,false)
+     x.pitchOrder=x.pitchOrder.filter(id=>visible.has(id))
+    }
     if(x.kind!==2)projectBatting(x)
     if(!staff)x.notes={[me.slot]:x.notes[me.slot]||''}
    }
@@ -113,7 +165,27 @@ export async function serve(store,uid,ownerUID,a,photoId){
    if(approved)m.slot??=size
    m.status=approved?'active':'pending';m.profile=p;m.rev++
  }else if(!active)return deny()
- else if(a.op==='approve'&&manager){
+ else if(a.op==='linkGuest'){
+   if(!manager)return deny()
+   const slot=nat.parse(a.slot),target=roster[slot]
+   if(!playing(target)||a.rev!==target.rev)return conflict()
+   const separate=z.boolean().parse(a.separate)
+   const selection=z.array(z.object({id:nat,rev:nat,guest:z.number().int().negative()})).min(1).parse(a.data)
+   const checked=[],seen=new Set()
+   for(const {id,rev,guest} of selection){
+    const x=games.find(g=>g.id===id)
+    if(!x||x.rev!==rev||x.kind===2)return conflict()
+    const n=x.guests?.[guest]
+    if(!n||!sameName(n,target.profile.n)||!involved(x,guest)&&!x.bench?.includes(guest))return conflict()
+    if(!separate&&(seen.has(id)||involved(x,slot)))return fail('같은 경기의 선수 기록이 중복됩니다.')
+    checked.push({x,guest,n});seen.add(id)
+   }
+   for(const {x,guest,n} of checked){
+    if(separate)((x.separateGuests??={})[guest]??={})[slot]=n
+    else transferGuest(x,guest,slot)
+    x.rev++
+   }
+ }else if(a.op==='approve'&&manager){
    const m=members.find(m=>m.id===a.id&&m.status==='pending')
    if(!m||a.rev!==m.rev)return conflict()
    if(a.reject)m.status='returned'
@@ -184,6 +256,7 @@ export async function serve(store,uid,ownerUID,a,photoId){
  const ids=[...line.map(r=>r[0]),...bench]
  if(v.pub&&line.length!==limit||new Set(ids).size!==ids.length||v.dh&&slots[limit-1][1]!==0)return fail('중복 또는 빈 자리가 있습니다.')
  for(const [key,value] of Object.entries(x.guests||{}))if(x.records[key]||x.plays[key]||+key===x.mom)guests[key]=String(value)
+ for(const key of Object.keys(x.separateGuests||{}))if(guests[key]!==x.guests?.[key])delete x.separateGuests[key]
  Object.assign(x,{line,slots,guests,bench,dh:!!v.dh,pub:!!v.pub})
  }else if(a.op==='subs'&&coach&&x.pub){
  x.subs=z.array(z.object({slot:nat.max(x.line.length-1),out:participant,id:participant,inning:nat.min(1).max(20),half:nat.max(1),kind:nat.max(3),k:nat.max(9)})).max(100).parse(v)
@@ -200,6 +273,10 @@ export async function serve(store,uid,ownerUID,a,photoId){
   delete x.plays[i][inning]
   if(!Object.keys(x.plays[i]).length)delete x.plays[i]
  }
+ }else if(a.op==='pitchOrder'&&staff){
+  const allowed=moundIds(x,director||x.pub)
+  if(!Array.isArray(v)||v.length<2||v.length!==allowed.size||new Set(v).size!==v.length||v.some(id=>!allowed.has(id)))return fail('해당 경기의 투수 명단을 확인하세요.')
+  x.pitchOrder=v
  }else if(a.op==='decision'&&staff){
   const id=participant.parse(a.slot),d=nat.max(4).parse(v)
   if(!x.score||!x.records[id]?.p)return fail('경기 종료 후 투수 기록을 먼저 입력하세요.')
@@ -232,6 +309,10 @@ export async function serve(store,uid,ownerUID,a,photoId){
  Object.assign(x,z.object({board:z.array(z.array(count).max(20)).length(2),away:nat.max(1),err:count,other:z.array(count).length(6),win:text,loss:text}).parse(v))
  }else return deny()
  }
+   if(x.pitchOrder){
+    const eligible=moundIds(x,true)
+    x.pitchOrder=x.pitchOrder.filter(id=>eligible.has(id))
+   }
    x.rev++
  }
  if(upload)await store.set('photos/'+upload.key,upload.img)
