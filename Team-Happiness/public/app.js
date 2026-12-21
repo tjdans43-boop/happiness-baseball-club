@@ -408,7 +408,7 @@ function boxScore(){
  let pitchers=pitcherRows()
  let pitching=box(heading('투수',btn(coach?'투수 기록 입력':'내 투수 기록 입력','pickPitcher()','pink'))+(staff&&pitchers.length>1?btn('등판 순서 변경','editPitchOrder()','btn wide mt'):'')+'<p class="muted mt">투수 이름을 눌러 투구 기록을 입력하거나 수정하세요.'+(g.score&&staff?' 투구 기록을 저장한 뒤 결정 칸에서 승리·패배·홀드·세이브를 지정하세요.':'')+'</p>'+table(['투수명',...(g.score?['결정']:[]),'이닝','피안타','피홈런','볼넷','사구','실점','자책점','탈삼진','ERA'],pitchers.map((r,i)=>{let p=g.records[r.id]?.p;const decision=decisions[g.decisions?.[r.id]||0];return ['<small class="pitchRole">'+moundRole(i,pitchers.length)+'</small><br>'+player(r,true),...(g.score?[p&&staff?btn(decision,'setDecision('+r.id+')','btn pink'):p?decision:'–']:[]),...p?[Math.floor(p[0]/3)+['','⅓','⅔'][p[0]%3],p[1],p[7]??0,p[2],p[6]??0,p[4],p[5],p[3],p[0]?(p[5]*27/p[0]).toFixed(2):'–']:Array(9).fill('–')]})))
  let batting=box(heading('타자',btn('내 타자 기록 입력','record('+gi+',M,true,0)','pink'))+'<p class="muted mt">이닝 기록이 있는 선수는 자동 집계합니다. 이닝 기록이 없으면 이름을 눌러 직접 입력하세요.</p>'+table(['타순','선수명','포지션','타수','안타','타점','홈런','사사구','도루','득점','삼진','타율'],rows.map(r=>{let b=g.records[r.id]?.b,h=b&&b[1]+b[2]+b[3]+b[4];return [...label(r),...b?[b[0],h,b[5],b[4],b[6]+b[7],b[9],b[11],b[8],ratio(h,b[0])]:Array(9).fill('–')]})))
- let plays=box(heading('이닝별 경기 기록',staff?'<div class="flex">'+btn('이닝 추가','extraInning()','pink')+btn('이닝 삭제','removeInning()','muted')+'</div>':'')+'<p class="muted mt">칸을 눌러 타석 내용을 적으세요. 저장하면 선수별 타격 기록에 자동 반영됩니다. 타점·득점·도루도 함께 적어 주세요.</p>'+table(['타순','선수명','포지션',...nums.map(i=>i+'회')],rows.map(r=>[...label(r),...nums.map(i=>btn(esc(g.plays[r.id]?.[i]||'＋'),'playForm('+r.id+','+i+')','cell '+(g.plays[r.id]?.[i]?'':'blank')))])))
+ let plays=box(heading('이닝별 경기 기록',staff?'<div class="flex">'+btn('이닝 추가','extraInning()','pink')+btn('이닝 삭제','removeInning()','muted')+'</div>':'')+'<p class="muted mt">같은 회에 다시 타석에 서면 해당 칸에서 ‘＋ 타석 추가’를 누르세요. 저장하면 개인 기록에 합산됩니다.</p>'+table(['타순','선수명','포지션',...nums.map(i=>i+'회')],rows.map(r=>[...label(r),...nums.map(i=>btn((g.plays[r.id]?.[i]||'＋').split(/\r?\n/).map(esc).join('<br>'),'playForm('+r.id+','+i+')','cell '+(g.plays[r.id]?.[i]?'':'blank')))])))
  return '<div class="stack board">'+overview+'<div class="grid">'+summary+swaps+'</div>'+pitching+batting+plays+'</div>'
 }
 function pickBox(i){go(5,i)}
@@ -417,12 +417,66 @@ function playForm(id,i){
  if(!staff||P[id]?.inactive)return
  const old=g.plays[id]?.[i]||'',r=g.records[id]
  const choices=['좌안','중안','우안','2루타','3루타','홈런','그라운드 홈런','4구','사구','삼진','투땅','포땅','1땅','2땅','3땅','유땅','투플','포플','1플','2플','3플','유플','좌플','중플','우플','희플','희생번트','실책','도루','득점','1타점','2타점','3타점','4타점']
- modal(i+'회 · '+who(id),form('<div class="full">'+inp('타석 및 주루 내용','play',old,'text','maxlength=150 placeholder="예) 중안(1타점), 도루"')+'</div><div class="full playKeys">'+join(choices.map(a=>btn(a,'addPlay(this)','btn')))+btn('내용 지우기', 'clearPlay()', 'btn pink')+'</div><p class="full muted">여러 타석은 쉼표로 구분하세요. 홈런은 기본 1타점·1득점으로 계산합니다. 별도로 적은 타점과 득점은 해당 이닝의 합계입니다. 빈칸으로 저장하면 이 이닝의 기록이 지워집니다.</p>'+(r?.manual||r?.b&&!r.auto?'<p class="full pink">직접 입력한 타자 합계보다 이닝 기록을 우선합니다. 모든 이닝을 지우면 기존 합계로 돌아갑니다.</p>':'')+'<p class="pink full" id="error"></p>','저장하고 개인 기록 반영'))
- const game=g
- bind(x=>send({op:'playCell',id:game.id,rev:game.rev,slot:id,inning:i,data:x.play.trim()},'이닝 기록 저장 완료'))
+ modal(i+'회 · '+who(id),form(
+  '<div class="full"><div id="paRows"></div>'+btn('＋ 타석 추가','','btn wide mt pink paAdd')+'</div>'+
+  '<div class="full playKeys">'+join(choices.map(a=>btn(a,'','btn')))+btn('내용 지우기','','btn pink')+'</div>'+
+  '<p class="full muted">선택한 타석에 기록을 넣습니다. 홈런은 타석마다 기본 1타점·1득점으로 계산합니다. 빈 줄은 저장하지 않습니다.</p>'+
+  (r?.manual||r?.b&&!r.auto?'<p class="full pink">이닝별 기록을 모두 지우면 기존 수기 합계로 돌아갑니다.</p>':'')+
+  '<p class="pink full" id="error"></p>','저장하고 개인 기록 반영'))
+ const game=g,container=$('#paRows')
+ let current
+ function selectRow(row){
+  current?.classList.remove('selected')
+  current=row
+  row.classList.add('selected')
+ }
+ function renumber(){
+  Array.from(container.children).forEach((row,j)=>{
+   row.querySelector('span').textContent=(j+1)+'타석'
+   row.querySelector('button').setAttribute('aria-label',(j+1)+'타석 삭제')
+  })
+ }
+ function appendRow(value){
+  const row=document.createElement('div')
+  row.className='paRow'
+  row.innerHTML='<label><span></span><input type="text" maxlength="150" placeholder="예) 2루타(2타점)"></label>'+btn('삭제','','muted')
+  container.append(row)
+  const input=row.querySelector('input')
+  input.value=value
+  input.onfocus=input.onclick=()=>selectRow(row)
+  row.querySelector('button').onclick=()=>{
+   if(input.value.trim()&&!confirm(row.querySelector('span').textContent+' 기록을 지울까요?'))return
+   const next=row.nextElementSibling||row.previousElementSibling
+   if(next){row.remove();renumber();selectRow(next)}
+   else{input.value='';selectRow(row)}
+  }
+  renumber()
+  selectRow(row)
+ }
+ old.split(/\r?\n/).forEach(appendRow)
+ $('#pop .paAdd').onclick=()=>{
+  if(current.querySelector('input').value.trim())appendRow('')
+  else $('#error').textContent='선택한 타석에 먼저 기록을 넣어 주세요.'
+  current.scrollIntoView({block:'nearest'})
+ }
+ $('#pop .playKeys').onclick=e=>{
+  const key=e.target.closest('button')?.textContent
+  if(!key)return
+  $('#error').textContent=''
+  const field=current.querySelector('input')
+  const before=field.value.trim()
+  if(key==='내용 지우기')field.value=''
+  else if(key.endsWith('타점')&&before){
+   field.value=/\(\d+타점\)/.test(before)?before.replace(/\(\d+타점\)/,'('+key+')'):before+'('+key+')'
+  }else field.value=before?before+', '+key:key
+ }
+ bind(()=>{
+  const data=Array.from(container.querySelectorAll('input'),el=>el.value.trim()).filter(Boolean).join('\n')
+  if(data.length>150)return $('#error').textContent='한 이닝의 기록은 합쳐서 150자까지 저장할 수 있습니다.'
+  if(!data&&old&&!confirm(i+'회 기록을 모두 지울까요?'))return
+  send({op:'playCell',id:game.id,rev:game.rev,slot:id,inning:i,data},'이닝 기록 저장 완료')
+ })
 }
-function clearPlay(){$('input[name=play]').value=''}
-function addPlay(el){let a=$('input[name=play]');a.value+=(a.value?', ':'')+el.textContent}
 function subForm(){
  if(!g.pub||!g.line.length)return modal('선발 명단이 필요합니다',btn(director?'라인업 작성하기':'라인업 보기','go(2)','btn wide primary'))
  let rows=appearances(),active=g.line.map((r,i)=>rows.filter(a=>a.slot===i).at(-1)),ids=[...new Set([...waiting(g.line,g.bench||[]),...activeIds()])].filter(i=>!rows.some(r=>r.id===i&&r.slot>=0)).sort((a,b)=>Number(!!g.att?.[b])-Number(!!g.att?.[a]))

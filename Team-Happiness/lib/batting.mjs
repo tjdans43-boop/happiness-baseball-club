@@ -7,7 +7,17 @@ const columns=[
  /^(?:사구|몸에맞는공|HBP)$/i,/^(?:삼진|삼진아웃|낫아웃|루킹삼진|헛스윙삼진|K)$/i,null,
  /^(?:[좌중우]?희플|희생플라이)$/,null
 ]
+// Newlines separate plate appearances. Keep legacy comma-separated totals intact.
 export function parseCell(value){
+ const b=Array(12).fill(0),unknown=[]
+ for(const line of value.split(/\r?\n/)){
+  const part=parseAppearance(line)
+  part.b.forEach((v,i)=>b[i]+=v)
+  unknown.push(...part.unknown)
+ }
+ return {b,unknown}
+}
+function parseAppearance(value){
  const b=Array(12).fill(0),unknown=[]
  const parts=value.trim().replace(/그라운드\s+홈런/g,"그라운드홈런").replace(/(\d+)\s+(타점|득점|도루)/g,'$1$2')
   .replace(/(타점|득점|도루)\s*(\d+)(?=$|[,，)\s])/g,'$2$1')

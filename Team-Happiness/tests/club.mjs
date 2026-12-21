@@ -378,3 +378,10 @@ test('V12 등판 순서만 변경 · 권한, 경기별 유지, 중복 방지, �
  assert.equal(linked.decisions[4],1)
  assert.equal(linked.mom,4)
 })
+
+test('V13 한 이닝 여러 타석을 따로 계산하고 기존 쉼표 기록을 보존',()=>{
+ assert.deepEqual(derive({1:'좌안\n2루타(2타점)'}).b,[2,1,1,0,0,2,0,0,0,0,0,0])
+ assert.deepEqual(derive({1:'홈런\n2루타(2타점)\n볼넷, 득점'}).b,[2,0,1,0,1,3,1,0,0,0,0,2])
+ assert.equal(parseCell('홈런, 2루타(2타점)').b[5],2)
+ assert.deepEqual(derive({1:'좌안\n잘못된입력'}).missed,['1'])
+})
