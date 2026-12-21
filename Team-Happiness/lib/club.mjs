@@ -5,7 +5,38 @@ const fail=(error,status=400)=>json({error},status)
 const nat=z.number().int().min(0),small=nat.max(999),text=z.string().trim().max(150),name=text.min(1)
 const profile=z.object({n:name.max(16),num:nat.max(99),p:nat.max(9),q:nat.max(9),e:nat.max(2),hand:nat.max(5),born:z.string().regex(/^(\d{4}-\d\d-\d\d)?$/),school:text.max(32),role:nat.max(3)})
 const event=z.object({kind:nat.max(2),team:name,date:z.string().regex(/^\d{4}-\d\d-\d\d$/),time:z.string().regex(/^\d\d:\d\d$/),place:name,info:text})
-const record=z.object({b:z.array(small).length(12).nullable(),p:z.array(small).min(7).max(8).nullable(),ok:z.boolean()})
+// Keep official records untouched until a director accepts the proposed replacement.
+function upgradeRecords(x){
+ for(const [id,r] of Object.entries(x.records||{})){
+  if(r.ok!==false)continue
+  if(r.p)((x.pending??={})[id]??={}).p=r.p
+  if(r.b&&!r.manualOK)(x.oldTotals??={})[id]=r.b
+  if(r.b&&r.manualOK)x.records[id]={b:r.b,p:null,ok:true}
+  else delete x.records[id]
+ }
+}
+function clearProposal(x,id,kind){
+ const row=x.pending?.[id]
+ if(!row)return
+ delete row[kind]
+ if(!Object.keys(row).length)delete x.pending[id]
+}
+function accept(x,id,kind,value){
+ if(kind==='p'){
+  x.records[id]={...x.records[id],b:x.records[id]?.b??null,p:value,ok:true}
+ }else{
+  // Never invent plate appearances from a V16 total or resurrect it after clearing.
+  const old=x.records[id]
+  if(old?.b){
+   (x.oldTotals??={})[id]=old.b
+   if(old.p)old.b=null
+   else delete x.records[id]
+  }
+  if(Object.keys(value).length)x.plays[id]=value
+  else delete x.plays[id]
+ }
+ clearProposal(x,id,kind)
+}
 const count=z.union([small,z.string().regex(/^(–|\d{1,3})$/)])
 const conflict=()=>fail( '다른 팀원이 먼저 저장했습니다. 새로고침 후 다시 시도하세요.',409)
 const deny=()=>fail('이 작업에 대한 권한이 없습니다.',403)
@@ -16,7 +47,7 @@ const sameName=(a,b)=>a.normalize('NFC').replace(/\s/g,'')===b.normalize('NFC').
 function involved(x,id){
  return [x.line,x.slots].some(rows=>rows?.some(r=>r[0]===id))||
   x.subs.some(s=>s.id===id||s.out===id)||x.mom===id||
-  !!(x.records[id]||x.plays[id]||x.decisions?.[id])
+  !!(x.pending?.[id]||x.oldTotals?.[id]||x.records[id]||x.plays[id]||x.decisions?.[id])
 }
 function suggestions(games,roster){
  const rows=[]
@@ -49,7 +80,7 @@ function transferGuest(x,guest,slot){
  for(const rows of [x.line,x.slots])for(const r of rows||[])r[0]=swap(r[0])
  for(const sub of x.subs){sub.id=swap(sub.id);sub.out=swap(sub.out)}
  if(x.bench)x.bench=[...new Set(x.bench.filter(id=>id!==slot).map(swap))]
- for(const map of [x.records,x.plays,x.decisions]){
+ for(const map of [x.records,x.plays,x.decisions,x.pending,x.oldTotals]){
   if(map&&Object.hasOwn(map,guest)){map[slot]=map[guest];delete map[guest]}
  }
  if(x.pitchOrder)x.pitchOrder=x.pitchOrder.map(swap)
@@ -67,7 +98,7 @@ function removeMembership(games,m,purge){
    if(x.bench)x.bench=x.bench.filter(id=>id!==i)
   }
   if(purge){
-   delete x.records[i];delete x.plays[i]
+   delete x.records[i];delete x.plays[i];delete x.pending?.[i];delete x.oldTotals?.[i]
    if(x.decisions)delete x.decisions[i]
    if(x.mom===i)delete x.mom
    for(const key of ['win','loss'])if(x[key]?.trim()===m.profile.n)x[key]=''
@@ -84,7 +115,9 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
  for(let attempt=0;attempt<5;attempt++){
  const previous=await store.getWithMetadata('club',{type:'json'})
  const db=previous?.data??{members:[],games:[],bank:null}
- const {members,games}=db,me=members.find(m=>m.uid===uid)
+ const {members,games}=db
+ for(const game of games)if(game.kind!==2)upgradeRecords(game)
+ const me=members.find(m=>m.uid===uid)
  const roster=members.filter(m=>Number.isInteger(m.slot)).sort((a,b)=>a.slot-b.slot)
  const size=roster.length,owner=uid===ownerUID,active=me?.status==='active'
  const director=active&&me.role===1
@@ -108,7 +141,10 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
    if(manager)common.links=suggestions(games,roster)
    for(const x of games){
     delete x.separateGuests
-    if(!director&&!x.pub){x.line=[];x.dh=false;delete x.slots;delete x.bench;x.guests=Object.fromEntries(Object.entries(x.guests||{}).filter(([id])=>x.records[id]||x.plays[id]||+id===x.mom))}
+    if(!staff&&x.oldTotals)x.oldTotals=x.oldTotals[me.slot]?{[me.slot]:x.oldTotals[me.slot]}:{}
+    if(!staff&&x.pending)x.pending=x.pending[me.slot]?{[me.slot]:x.pending[me.slot]}:{}
+    for(const r of Object.values(x.pending||{}))if(r.b)r.summary=derive(r.b).b
+    if(!director&&!x.pub){x.line=[];x.dh=false;delete x.slots;delete x.bench;x.guests=Object.fromEntries(Object.entries(x.guests||{}).filter(([id])=>x.pending?.[id]||x.oldTotals?.[id]||x.records[id]||x.plays[id]||+id===x.mom))}
     if(x.pitchOrder&&!director&&!x.pub){
      const visible=moundIds(x,false)
      x.pitchOrder=x.pitchOrder.filter(id=>visible.has(id))
@@ -239,20 +275,44 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
    x.mom=v
   }
  }
- else if(a.op==='record'){
- const i=participant.parse(a.slot)
- if(i>=0&&!playing(roster[i]))return deny()
- if(!coach&&i!==me.slot)return deny()
- const rec=record.parse(v)
- if(!coach)rec.ok=false
- const b=rec.b,p=rec.p
- if(!b&&!p||b&&b[1]+b[2]+b[3]+b[4]+b[8]>b[0]||p&&(p[5]>p[4]||(p[7]||0)>p[1]))return fail('기록을 확인하세요.')
- if(derive(x.plays[i]).b){
-  if(b)return fail('타자 기록은 이닝별 경기 기록에서 수정하세요.')
-  const prior=x.records[i]
-  if(prior?.b){rec.b=prior.b;rec.manualOK=prior.manualOK??prior.ok}
+ else if(a.op==='reviewRecord'){
+  if(!director)return deny()
+  const id=participant.parse(a.slot)
+  const {kind,approve}=z.object({kind:z.enum(['b','p']),approve:z.boolean()}).parse(v)
+  const proposal=x.pending?.[id]?.[kind]
+  if(!proposal)return conflict()
+  if(approve){
+   if(kind==='b'&&derive(proposal).missed.length)return fail('인식할 수 없는 타석을 먼저 수정하세요.')
+   accept(x,id,kind,proposal)
+  }else clearProposal(x,id,kind)
  }
- x.records[i]=rec
+ else if(a.op==='record'||a.op==='playCell'){
+  const id=participant.parse(a.slot),kind=a.op==='record'?'p':'b'
+  if(id>=0&&!playing(roster[id]))return deny()
+  if(id!==me.slot&&!(kind==='b'?staff:coach))return deny()
+  const prior=x.pending?.[id]?.[kind]
+  let next
+  if(kind==='p'){
+   if(v?.b!=null)return fail('타자 기록은 이닝별 경기 기록에서만 입력하세요.')
+   next=z.array(small).min(7).max(8).parse(v?.p)
+   if(next[5]>next[4]||(next[7]||0)>next[1])return fail('피안타와 피홈런, 실점과 자책점을 확인하세요.')
+  }else{
+   const inning=nat.min(1).max(20).parse(a.inning)
+   const value=text.parse(v)
+   const {unknown}=parseCell(value)
+   if(unknown.length)return fail('인식하지 못한 표기입니다. '+unknown.join(', '))
+   next={...(prior??x.plays[id])}
+   if(value)next[inning]=value
+   else delete next[inning]
+  }
+  const original=kind==='b'?x.plays[id]||{}:x.records[id]?.p
+  if(JSON.stringify(original)===JSON.stringify(next))clearProposal(x,id,kind)
+  else if(director&&!prior)accept(x,id,kind,next)
+  else {
+   ((x.pending??={})[id]??={})[kind]=next
+   // One alert per open request, even if the batter enters several innings.
+   if(!prior&&!director)signal=['approval',{id:x.id,date:x.date,time:x.time,team:x.team,slot:id,category:kind}]
+  }
  }else if(a.op==='line'&&director&&!x.subs.length){
  const minimum=v.dh?10:9
  const guests=z.record(z.string().regex(/^-[1-9]\d{0,7}$/),name.max(24)).parse(v.guests||{})
@@ -266,25 +326,13 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
  const bench=z.array(ref).max(200).parse(v.bench||[])
  const ids=[...line.map(r=>r[0]),...bench]
  if(v.pub&&line.length!==limit||new Set(ids).size!==ids.length||v.dh&&slots[limit-1][1]!==0)return fail('중복 또는 빈 자리가 있습니다.')
- for(const [key,value] of Object.entries(x.guests||{}))if(x.records[key]||x.plays[key]||+key===x.mom)guests[key]=String(value)
+ for(const [key,value] of Object.entries(x.guests||{}))if(x.pending?.[key]||x.oldTotals?.[key]||x.records[key]||x.plays[key]||+key===x.mom)guests[key]=String(value)
  for(const key of Object.keys(x.separateGuests||{}))if(guests[key]!==x.guests?.[key])delete x.separateGuests[key]
  if(v.pub&&!x.pub)signal=['line',x]
  Object.assign(x,{line,slots,guests,bench,dh:!!v.dh,pub:!!v.pub})
  }else if(a.op==='subs'&&coach&&x.pub){
  x.subs=z.array(z.object({slot:nat.max(x.line.length-1),out:participant,id:participant,inning:nat.min(1).max(20),half:nat.max(1),kind:nat.max(3),k:nat.max(9)})).max(100).parse(v)
  if(x.dh&&x.subs.some(r=>r.slot===x.line.length-1&&r.k!==0))return fail('타순 밖의 선발 투수는 투수로 교체해 주세요.')
- }else if(a.op==='playCell'&&staff){
- const i=participant.parse(a.slot)
- if(i>=0&&!playing(roster[i]))return deny()
- const inning=nat.min(1).max(20).parse(a.inning)
- const value=text.parse(v)
- const {unknown}=parseCell(value)
- if(unknown.length)return fail('인식하지 못한 표기입니다. 빠른 입력 버튼을 사용하세요. '+unknown.join(', '))
- if(value)(x.plays[i]??={})[inning]=value
- else if(x.plays[i]){
-  delete x.plays[i][inning]
-  if(!Object.keys(x.plays[i]).length)delete x.plays[i]
- }
  }else if(a.op==='pitchOrder'&&staff){
   const allowed=moundIds(x,director||x.pub)
   if(!Array.isArray(v)||v.length<2||v.length!==allowed.size||new Set(v).size!==v.length||v.some(id=>!allowed.has(id)))return fail('해당 경기의 투수 명단을 확인하세요.')
@@ -301,16 +349,12 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
  }else if(a.op==='shrinkBoard'&&staff){
   const n=Math.max(x.board?.[0]?.length||7,x.board?.[1]?.length||0,...x.subs.map(r=>r.inning),...Object.values(x.plays).flatMap(row=>Object.keys(row).map(Number)))
   if(n!==v||n<=1)return fail('삭제할 마지막 이닝을 확인하세요.')
-  if(x.subs.some(r=>r.inning>=n)||Object.values(x.plays).some(row=>row[n])||x.board?.some(row=>Number(row[n-1])>0))return fail('마지막 이닝의 득점, 교체 또는 타석 기록을 먼저 수정하세요.')
+  if(Object.values(x.pending||{}).some(r=>Object.keys(r.b||{}).some(k=>+k>=n))||x.subs.some(r=>r.inning>=n)||Object.values(x.plays).some(row=>row[n])||x.board?.some(row=>Number(row[n-1])>0))return fail('마지막 이닝의 득점, 교체 또는 타석 기록을 먼저 수정하세요.')
   x.board=[0,1].map(i=>Array.from({length:n-1},(_,j)=>x.board?.[i]?.[j]??'–'))
  }else if(a.op==='extendBoard'&&staff){
  x.board??=[[],[]]
  const n=nat.min(1).max(20).parse(v)
  for(const row of x.board)while(row.length<n)row.push('–')
- }else if(a.op==='plays'&&coach){
- x.plays=z.record(z.string().regex(/^-?\d+$/),z.record(z.string().regex(/^\d+$/),text)).parse(v.plays)
- for(const key of Object.keys(x.plays))if(+key>=0&&roster[+key]?.status==='deleted')return deny()
- if(v.board)x.board=z.array(z.array(count).max(20)).length(2).parse(v.board)
  }else if((a.op==='score'||a.op==='liveScore')&&staff){
  const live=a.op==='liveScore'
  if(live&&x.score)return fail('종료된 경기입니다.')

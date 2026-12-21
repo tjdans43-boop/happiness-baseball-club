@@ -14,7 +14,7 @@ const publicDevice=z.object({
  }),
  keys:z.object({auth:z.string().regex(/^[\w-]{22}$/),p256dh:z.string().regex(/^B[\w-]{86}$/)})
 })
-const flags=z.array(z.enum(['game','practice','change','remind','line','score','mom','join'])).min(1).max(8)
+const flags=z.array(z.enum(['game','practice','change','remind','line','score','mom','join','approval'])).min(1).max(9)
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}})
 const load=store=>store.getWithMetadata(key,{type:'json'})
 async function mutate(store,fn){
@@ -42,10 +42,11 @@ export async function deviceAction(store,uid,a,send){
  if(a.op==='pushInfo'){
   let state=(await load(store))?.data
   if(!state)state=await mutate(store,s=>s)
-  return reply({publicKey:state.keys.publicKey,topics:state.devices.find(same)?.topics||[]})
+  return reply({publicKey:state.keys.publicKey,topics:state.devices.find(same)?.topics.filter(t=>t!=='approval'||me.role===1)||[]})
  }
  if(a.op==='pushSave'){
   const sub=publicDevice.parse(a.subscription),topics=flags.parse(a.topics)
+  if(topics.includes('approval')&&me.role!==1)return reply({error:'기록 승인 요청 알림은 감독만 설정할 수 있습니다.'},403)
   const result=await mutate(store,s=>{
    if(s.keys.publicKey!==a.publicKey)return {skip:true}
    const old=s.devices.find(d=>d.sub.endpoint===sub.endpoint)
@@ -77,8 +78,11 @@ export async function deviceAction(store,uid,a,send){
  return reply({error:'알림 요청을 확인하세요.'},400)
 }
 export function notice(type,x){
+ if(type==='approval')return {type,id:x.id,slot:x.slot,category:x.category,
+  title:'해피니스 · '+(x.category==='b'?'타격':'투구')+' 기록 승인 요청',
+  body:x.date.slice(5).replace('-','/')+' · '+x.team+' 경기에서 승인할 기록이 있어요.'}
  const name=x?.kind===2?'훈련':'경기'
- const title={game:'경기 참석 투표',practice:'훈련 참석 투표',change:name+' 일정 변경',cancel:name+' 일정 취소',line:'선발 라인업 확정',score:'경기 결과 등록',mom:'오늘의 MOM 선정',remind:'내일 '+name+' 참석 투표',join:'신규 가입 신청'}[type]
+ const title={game:'경기 참석 투표',practice:'훈련 참석 투표',change:name+' 일정 변경',cancel:name+' 일정 취소',line:'선발 라인업 확정',score:'경기 결과 등록',mom:'오늘의 MOM 선정',remind:(x?.days===2?'모레 ':'내일 ')+name+' 참석 투표',join:'신규 가입 신청'}[type]
  if(!title)return
  const details=x?[x.date.slice(5).replace('-','/'),x.time,x.team].join(' · '):''
  return {type,id:x?.id,title:'해피니스 · '+title,body:type==='join'?'새 가입 신청을 확인해 주세요.':details+(type==='score'?' · '+x.score.join(' : '):type==='remind'?' · 참석 여부를 알려주세요.':'')}
@@ -95,6 +99,7 @@ export async function dispatch(store,owner,message,send){
   const m=members.get(d.slot)
   if(!m){expired.add(d.sub.endpoint);return false}
   if(!d.topics.includes(message.type==='cancel'?'change':message.type))return false
+  if(message.type==='approval')return m.role===1&&!!game?.pending?.[message.slot]?.[message.category]
   if(message.type==='join')return m.uid===owner||m.role===1
   if(message.type==='remind')return !game.score&&!game.att&&game.votes[d.slot]==null
   return true
@@ -115,13 +120,14 @@ export async function forgetDeviceOwner(store,slot){
 }
 export async function reminders(store,owner,now=Date.now(),send){
  const db=await store.get('club',{type:'json'})
- const tomorrow=new Date(now+33*3600000).toISOString().slice(0,10)
+ const dates=[1,2].map(days=>new Date(+now+(9+24*days)*3600000).toISOString().slice(0,10))
  for(const x of db?.games||[]){
-  if(x.date!==tomorrow||x.score||x.att)continue
-  const reminderKey='push-reminder-'+x.id
+  const days=dates.indexOf(x.date)+1
+  if(!days||x.score||x.att)continue
+  const reminderKey='push-reminder-'+x.id+(days===2?'-2':'')
   const old=await store.getWithMetadata(reminderKey,{type:'json'})
-  if(old?.data.date===tomorrow)continue
-  const lock=await store.setJSON(reminderKey,{date:tomorrow},old?{onlyIfMatch:old.etag}:{onlyIfNew:true})
-  if(lock.modified)await dispatch(store,owner,notice('remind',x),send)
+  if(old?.data.date===x.date)continue
+  const lock=await store.setJSON(reminderKey,{date:x.date},old?{onlyIfMatch:old.etag}:{onlyIfNew:true})
+  if(lock.modified)await dispatch(store,owner,notice('remind',{...x,days}),send)
  }
 }

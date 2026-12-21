@@ -7,10 +7,10 @@ self.addEventListener('push',event=>{
  const {type,id,title,body}=data
  const url=new URL('/',self.location.origin)
  if(Number.isSafeInteger(id)&&type!=='cancel')url.searchParams.set('event',id)
- if(['line','join','score','mom','cancel'].includes(type))url.searchParams.set('view',type)
+ if(['line','join','score','mom','cancel','approval'].includes(type))url.searchParams.set('view',type)
  event.waitUntil(self.registration.showNotification(title||'해피니스 야구단',{
   body:body||'새 소식이 있습니다.',icon:'/happiness-192.png',lang:'ko',
-  tag:'club-'+type+'-'+(id||0),data:{url:url.href}
+  tag:'club-'+type+'-'+(id||0)+(type==='approval'?'-'+data.slot+'-'+data.category:''),data:{url:url.href}
  }))
 })
 self.addEventListener('notificationclick',event=>{

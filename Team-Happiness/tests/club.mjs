@@ -42,8 +42,8 @@ test('회원 승인, 권한 분리, 경기와 훈련, 동시 투표, DH 임시�
  await call(1,line)
  assert.equal((await call(4)).games[0].bench[0],-10)
  await call(1,{op:'subs',id:1,rev:2,data:[{slot:0,out:0,id:-10,inning:3,half:0,kind:1,k:1}]})
- await call(4,{op:'record',id:1,rev:3,slot:4,data:{b:[3,1,0,0,0,0,0,0,0,0,0,0],p:null,ok:true}})
- assert.equal((await call(4)).games[0].records[4].ok,false)
+ await call(4,{op:'playCell',id:1,rev:3,slot:4,inning:1,data:'좌안'})
+ assert.equal((await call(4)).games[0].pending[4].b[1],'좌안')
  const score={op:'score',id:1,rev:4,data:{score:[0,0],board:[[],[]],away:0,err:0,other:Array(6).fill(0),win:'',loss:''}}
  await call(4,score,403)
  await call(0,score)
@@ -146,7 +146,7 @@ test('탈퇴, 복귀와 배번 재사용, 보호 계정, 영구 삭제와 재가
   await call(1,{op:'line',id,rev:1,data:{slots:Array.from({length:9},(_,i)=>[i<5?i:-i,i]),guests:{'-5':'가','-6':'나','-7':'다','-8':'라'},pub:true,dh:false}})
  }
  await call(1,{op:'attend',id:1,rev:2,data:[true,true,true,true,true]})
- for(const i of [2,3])await call(0,{op:'record',id:1,slot:i,rev:i+1,data:{ok:true,p:null,b:[i,0,0,0,0,0,0,0,0,0,0,0]}})
+ for(const i of [2,3])await call(1,{op:'playCell',id:1,slot:i,rev:i+1,inning:1,data:Array(i).fill('삼진').join('\n')})
  const leave={op:'retire',slot:2,rev:2}
  for(const slot of [0,1,4])await call(1,{...leave,slot},403)
  await call(3,leave,403);await call(1,leave)
@@ -189,22 +189,43 @@ test('종료 전 이닝 입력·수정·삭제, 임원 권한, 수기와 투수 
  }
  for(const kind of [1,0,2])await call(0,{op:'create',data:{kind,team:'경기',date:'2026-12-20',time:'10:00',place:'구장',info:''}})
  const hit={op:'playCell',id:1,rev:0,slot:4,inning:1,data:'중안(1타점)'}
- await call(4,hit,403);await call(1,{...hit,id:3},403)
- await call(3,{...hit,id:2})
- assert.equal((await call(4)).games[1].records[4].ok,true)
- const read=async()=> (await call(4)).games[0].records[4]
- const manual={b:[4,3,0,0,0,0,0,0,0,0,0,0],p:[3,0,0,2,0,0,0],ok:true}
- await call(1,{op:'record',id:1,slot:4,rev:0,data:manual})
- hit.rev=1;await call(1,hit);await call(2,hit,409)
- assert.deepEqual((await read()).b,[1,1,0,0,0,1,0,0,0,0,0,0])
- await call(2,{...hit,rev:2,data:'삼진'})
- assert.equal((await read()).b[8],1)
- await call(3,{...hit,rev:3,inning:2,data:'좌안,도루'})
- assert.equal((await read()).b[0],2);assert.deepEqual((await read()).p,manual.p)
- await call(0,{...hit,rev:4,data:'기타'},400)
- await call(0,{...hit,rev:4,data:''})
- await call(3,{...hit,rev:5,inning:2,data:''})
- assert.deepEqual(await read(),manual)
+ await call(1,{...hit,id:3},403)
+ await call(4,{...hit,slot:3},403)
+ await call(4,hit)
+ const read=async()=> (await call(4)).games[0]
+ assert.equal((await read()).records[4],undefined)
+ assert.equal((await read()).pending[4].summary[1],1)
+ const pitch={op:'record',id:1,slot:4,rev:1,data:{p:[3,0,0,2,0,0,0],ok:true}}
+ await call(4,pitch)
+ const review=(kind,rev,approve=true)=>({op:'reviewRecord',slot:4,id:1,rev,data:{kind,approve}})
+ for(const who of [0,2,3,4])await call(who,review('b',2),403)
+ await call(1,review('b',2))
+ assert.equal((await read()).records[4].b[5],1)
+ assert.equal((await read()).records[4].p,null)
+ await call(1,review('p',3))
+ assert.deepEqual((await read()).records[4].p,pitch.data.p)
+ await call(4,{...hit,rev:4,data:'삼진'})
+ await call(4,{...hit,rev:5,inning:2,data:'좌안,도루'})
+ await call(4,{...pitch,rev:6,data:{p:[6,0,0,4,0,0,0]}})
+ assert.equal((await read()).records[4].b[0],1)
+ assert.equal((await read()).records[4].p[0],3)
+ await call(1,review('b',6),409)
+ await call(1,review('p',7,false))
+ assert.equal((await read()).records[4].p[0],3)
+ await call(1,review('b',8))
+ assert.equal((await read()).records[4].b[0],2)
+ assert.equal((await read()).records[4].b[8],1)
+ await call(0,{...hit,rev:9,data:'기타'},400)
+ await call(0,{...hit,rev:9,data:''})
+ assert.equal((await read()).records[4].b[0],2)
+ await call(1,review('b',10))
+ assert.equal((await read()).records[4].b[0],1)
+ await call(1,{...pitch,rev:11,data:{b:Array(12).fill(0),p:null}},400)
+ await call(1,{op:'plays',id:1,rev:11,data:{plays:{}}},403)
+ await call(3,{...hit,rev:11,data:'좌안'})
+ assert.equal((await read()).records[4].b[0],1)
+ await call(1,review('b',12))
+ assert.equal((await read()).records[4].b[0],2)
 })
 
 test('MOM은 경기 종료 후 감독만 선정·변경·취소, 0번 슬롯도 지원',async()=>{
@@ -223,7 +244,7 @@ test('MOM은 경기 종료 후 감독만 선정·변경·취소, 0번 슬롯도 
  for(const id of [0,2,3,4])await call(id,mom,403)
  await call(1,{...mom,data:99},400);await call(1,mom);await call(1,mom,409)
  assert.equal((await call(4)).games[0].mom,0)
- await call(3,{op:'playCell',id:1,rev:2,slot:0,inning:1,data:'홈런'})
+ await call(1,{op:'playCell',id:1,rev:2,slot:0,inning:1,data:'홈런'})
  const game=(await call(4)).games[0]
  assert.equal(game.records[game.mom].b[4],1)
  await call(1,{...mom,rev:3,data:2});await call(1,{...mom,rev:4,data:null})
@@ -296,7 +317,7 @@ test('V11 가입 이후 경기별 임시 선수 연결, 충돌과 중복 방지'
   const guests=Object.fromEntries(slots.map(([i])=>[i,i===-1?'김도윤':'용병'+(-i)]))
   await call(1,{op:'line',id,rev:0,data:{slots,guests,bench:[],pub:true,dh:false}})
   await call(1,{op:'record',id,rev:1,slot:-1,data:{b:null,p:[6,1,0,2,0,0,0,0],ok:true}})
-  await call(3,{op:'playCell',id,rev:2,slot:-1,inning:1,data:'홈런'})
+  await call(1,{op:'playCell',id,rev:2,slot:-1,inning:1,data:'홈런'})
   await call(1,{op:'subs',id,rev:3,data:[{slot:0,out:-1,id:1,inning:3,half:0,kind:3,k:0}]})
   await call(0,{op:'score',id,rev:4,data:{score:[2,0],board:[[],[]],away:0,err:0,other:Array(6).fill(0),win:'',loss:''}})
   await call(1,{op:'mom',id,rev:5,data:-1})
@@ -346,7 +367,7 @@ test('V12 등판 순서만 변경 · 권한, 경기별 유지, 중복 방지, �
   const guests=Object.fromEntries(slots.map(([i])=>[i,i===-1?'김도윤':'용병'+(-i)]))
   await call(1,{op:'line',id,rev:0,data:{slots,guests,bench:[],pub:true,dh:false}})
   await call(1,{op:'record',id,rev:1,slot:-1,data:{b:null,p:[6,1,0,2,0,0,0,0],ok:true}})
-  await call(3,{op:'playCell',id,rev:2,slot:-1,inning:1,data:'홈런'})
+  await call(1,{op:'playCell',id,rev:2,slot:-1,inning:1,data:'홈런'})
   await call(1,{op:'subs',id,rev:3,data:[{slot:0,out:-1,id:1,inning:3,half:0,kind:3,k:0}]})
   await call(0,{op:'score',id,rev:4,data:{score:[2,0],board:[[],[]],away:0,err:0,other:Array(6).fill(0),win:'',loss:''}})
   await call(1,{op:'mom',id,rev:5,data:-1})
@@ -384,4 +405,26 @@ test('V13 한 이닝 여러 타석을 따로 계산하고 기존 쉼표 기록�
  assert.deepEqual(derive({1:'홈런\n2루타(2타점)\n볼넷, 득점'}).b,[2,0,1,0,1,3,1,0,0,0,0,2])
  assert.equal(parseCell('홈런, 2루타(2타점)').b[5],2)
  assert.deepEqual(derive({1:'좌안\n잘못된입력'}).missed,['1'])
+})
+test('기존 수기 합계는 승인 때만 교체되고 삭제 후 되살아나지 않음',async()=>{
+let state
+const store={async getWithMetadata(){return structuredClone(state)},async setJSON(k,data){state={data:structuredClone(data),etag:crypto.randomUUID()};return {modified:true}}}
+const api=async(id,a)=>(await serve(store,String(id),'0',a)).json()
+for(let i=0;i<3;i++){
+ await api(i,{op:'profile',data:{n:['관리자','감독','김도윤'][i],num:i+1,p:0,q:9,e:0,hand:0,born:'',school:'',role:0}})
+ if(i)await api(0,{op:'approve',id:i+1,rev:1,role:i===1?1:0})
+}
+await api(0,{op:'create',data:{kind:1,team:'연습 상대',date:'2026-12-20',time:'10:00',place:'구장',info:''}})
+Object.assign(state.data.games[0],{line:[[2,0],[1,1]],pub:true})
+const b=[3,0,0,0,0,0,0,0,2,0,0,0], p=[6,2,1,0,0,0,0,1]
+state.data.games[0].records[2]={b,p,ok:true}
+const hit={op:'playCell',id:1,rev:0,slot:2,inning:1,data:'삼진'}
+await api(2,hit)
+const record=async()=>(await api(2)).games[0].records[2]
+assert.deepEqual((await record()).b,b)
+await api(1,{op:'reviewRecord',id:1,slot:2,rev:1,data:{kind:'b',approve:true}})
+assert.equal((await record()).b[0],1)
+await api(1,{...hit,rev:2,data:''})
+assert.equal((await record()).b,null)
+assert.deepEqual((await record()).p,p)
 })

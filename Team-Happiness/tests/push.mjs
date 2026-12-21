@@ -82,4 +82,53 @@ test('알림 열기 → 해당 투표 화면',async()=>{
  events.push({data:{json:()=>notice('game',game)},waitUntil(){}})
  events.notificationclick({notification:{...notification,close(){}},waitUntil(){}})
  assert.equal(link,origin+'/?event=1')
+ events.push({data:{json:()=>notice('approval',{...game,slot:2,category:'p'})},waitUntil(){}})
+ events.notificationclick({notification:{...notification,close(){}},waitUntil(){}})
+ assert.equal(link,origin+'/?event=1&view=approval')
+})
+test('경기·훈련 이틀 전과 전날 각각 한 번, 중간에 투표하면 중단',async()=>{
+ const s=await initial(),sent=[]
+ for(const uid of ['a','b','c'])await register(s,uid,['remind'])
+ const db=await s.get('club')
+ db.games.push({...game,id:2,kind:2,votes:{1:2}})
+ await s.setJSON('club',db)
+ const run=day=>reminders(s,'a',Date.parse('2026-12-'+day+'T19:00:00+09:00'),(d,m)=>sent.push([d.endpoint,JSON.parse(m).title]))
+ await run(19);assert.equal(sent.length,0)
+ await Promise.all([run(20),run(20)])
+ assert.equal(sent.length,4)
+ assert.ok(sent.every(([e,t])=>e!==endpoint('b')&&t.includes('모레')))
+ sent.length=0
+ for(const g of db.games)g.votes[0]=2
+ await s.setJSON('club',db)
+ await run(21);await run(21)
+ assert.equal(sent.length,2)
+ assert.ok(sent.every(([e,t])=>e===endpoint('c')&&t.includes('내일')))
+})
+test('감독만 승인 요청 수신, 연속 입력 중복 방지, 승인 후 수정 알림, 역할 변경 적용',async()=>{
+ const s=await initial(),sent=[]
+ const db=await s.get('club')
+ Object.assign(db.games[0],{plays:{},records:{},line:[],subs:[]})
+ db.members[2].role=0
+ await s.setJSON('club',db)
+ await register(s,'b',['approval'])
+ const state=await s.get('webpush-v1')
+ assert.equal((await deviceAction(s,'a',{op:'pushSave',subscription:state.devices[0].sub,publicKey:state.keys.publicKey,topics:['approval']})).status,403)
+ const send=(d,m)=>sent.push([d.endpoint,JSON.parse(m).title])
+ const notify=(t,x)=>dispatch(s,'a',notice(t,x),send)
+ let rev=0
+ const act=async(uid,op,data,inning=1)=>{
+  const r=await serve(s,uid,'a',{op,slot:2,id:1,rev:rev++,data,inning},undefined,notify)
+  assert.equal(r.status,200,await r.text())
+ }
+ await act('c','playCell','좌안')
+ await act('c','playCell','중안',2)
+ await act('c','record',{p:[3,0,0,2,0,0,0,0]})
+ await act('b','reviewRecord',{kind:'b',approve:true})
+ await act('c','playCell','홈런')
+ assert.deepEqual(sent,['타격','투구','타격'].map(k=>[endpoint('b'),'해피니스 · '+k+' 기록 승인 요청']))
+ const current=await s.get('club')
+ current.members[1].role=2
+ await s.setJSON('club',current)
+ await dispatch(s,'a',notice('approval',{...game,slot:2,category:'b'}),send)
+ assert.equal(sent.length,3)
 })
