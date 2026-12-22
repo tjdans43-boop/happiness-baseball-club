@@ -196,7 +196,7 @@ section.calendar{padding:14px 9px}
 #statRanks table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
 #statRanks tr>:first-child,#statRanks tr>:nth-child(2){position:sticky;z-index:1}
 #statRanks tr>:first-child{left:0;min-width:var(--place-width);max-width:var(--place-width);width:var(--place-width);padding-inline:3px}
-#statRanks tr>:nth-child(2){left:var(--place-width);max-width:110px;white-space:normal;overflow-wrap:anywhere;box-shadow:3px 0 5px #40233609}
+#statRanks tr>:nth-child(2){left:var(--place-width);min-width:74px;padding-inline:6px;white-space:nowrap;word-break:keep-all;overflow-wrap:normal;box-shadow:3px 0 5px #40233609}
 #statRanks td{background:white}
 #statRanks th:nth-child(n+3){padding:0}
 #statRanks .statSort{min-height:44px;min-width:43px;padding:0 7px;width:100%;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#dbb9c5}
@@ -210,3 +210,10 @@ section.calendar{padding:14px 9px}
 #statRanks tbody tr:last-child td.rankValue{border-bottom:2px solid #c12b5d}
 
 #statRanks th[aria-sort="ascending"] button:after{content:"▲"}
+#statRanks tbody tr>:nth-child(2) button{display:inline-block;max-width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+@media(max-width:740px){
+ #statRanks{--place-width:60px}
+ #statRanks .place{gap:3px}
+ #statRanks .crown{width:19px;height:18px}
+ #statRanks tbody tr>:nth-child(2) button{max-width:92px}
+}

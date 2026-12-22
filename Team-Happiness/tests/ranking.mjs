@@ -6,7 +6,7 @@ const src=readFileSync(new URL('../public/app.js',import.meta.url),'utf8')
 const program=src.slice(src.indexOf('const ratio='),src.indexOf('function pendingPanel('))
 function setup(){
  const el={scrollLeft:256,querySelector:()=>null}
- const ctx=vm.createContext({P:[{}, {}, {}],G:[],sub:0,type:0,year:'',join:a=>a.join(''),$:()=>el,who:i=>'Player'+i,
+ const ctx=vm.createContext({P:[0,1,2].map(i=>({n:'Player'+i,num:11+i})),esc:String,G:[],sub:0,type:0,year:'',join:a=>a.join(''),$:()=>el,who:i=>'Player'+i,
   btn:(name,action)=>'<button onclick="'+action+'">'+name+'</button>',box:x=>x,heading:()=>'',tabs:()=>'',icon:()=>'',recent:()=>'',render(){el.scrollLeft=0}})
  vm.runInContext(program,ctx)
  ctx.pendingPanel=()=>''
@@ -93,5 +93,22 @@ test('타자와 투수의 각 행에서 현재 정렬 항목 한 칸만 강조�
     assert.deepEqual(cells.flatMap((c,j)=>c[1].includes('rankValue')?[j]:[]),[column+1])
    }
   }
+ }
+})
+test('타자와 투수 순위표는 배번 없이 이름만 한 줄로 표시하고 프로필 연결을 유지한다',()=>{
+ const {ctx}=setup()
+ ctx.P=[{num:11,n:'이승훈'}]
+ ctx.who=()=>'11 이승훈'
+ ctx.G=[{kind:0,date:'2026-12-20',votes:{},records:{0:{ok:true,p:[3,1,0,1,0,0,0,0],b:[2,1,0,0,0,0,0,0,0,0,0,0]}}}]
+ for(const mode of [0,1]){
+  ctx.sub=mode
+  const html=ctx.records()
+  assert.match(html,/<button onclick="profile\(0\)">이승훈<\/button>/)
+  assert.ok(!html.includes('11 이승훈'))
+ }
+ const css=readFileSync(new URL('../public/club.css',import.meta.url),'utf8')
+ for(const selector of ['#statRanks tr>:nth-child(2){','#statRanks tbody tr>:nth-child(2) button{']){
+  const rule=css.split(selector).slice(1).map(s=>s.split('}')[0]).join(';')
+  assert.ok(rule.includes('white-space:nowrap'))
  }
 })
