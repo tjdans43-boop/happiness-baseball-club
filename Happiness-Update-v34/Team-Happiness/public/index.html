@@ -1,0 +1,70 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" type="image/png" sizes="192x192" href="/happiness-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/happiness-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="해피니스">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffffff">
+<link rel="preload" href="club.css" as="style">
+<link rel="preload" href="logo.webp" as="image">
+<script>window.clubConfigRequest=fetch('/api/team?config=1').catch(()=>null)</script>
+<script defer src="login.bundle.js"></script><script defer src="app.js"></script>
+<script>
+if (navigator.standalone === true || matchMedia('(display-mode: standalone) and (pointer: coarse)').matches) {
+  document.documentElement.classList.add('mobile-home')
+}
+</script>
+<title>Happiness | 천안 해피니스 야구단</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf8f9;color:#211b22;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.035em;word-break:keep-all}button,input,select{font:inherit;color:inherit;letter-spacing:inherit}button{cursor:pointer;border:0;background:none;font-weight:700;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:7px}button:hover{color:#c11453}svg{width:21px;height:21px;vertical-align:middle;flex:none}header{background:white;border-bottom:1px solid #efe8eb}header>div,main{max-width:1180px;margin:auto;padding:0 26px}header>div,.row,nav,.flex,.tabs{display:flex;align-items:center;gap:12px}.row,header>div{justify-content:space-between}header>div{height:86px}.logo{width:96px;height:78px;object-fit:cover;object-position:50% 70%}nav{gap:36px;height:100%}nav button{height:100%;color:#716870;position:relative}nav .on,.pink{color:#d71b60}nav .on:after{position:absolute;content:'';bottom:0;background:#ed3478;height:3px;width:100%}main{padding-top:28px;padding-bottom:90px}.grid{display:grid;grid-template-columns:1.62fr 1fr;gap:24px;align-items:start}.stack{display:grid;gap:20px;min-width:0}.box,.hero{background:white;border:1px solid #eee6e9;border-radius:21px;padding:23px;box-shadow:0 3px 9px #52203904;min-width:0}.hero{position:relative;background:linear-gradient(90deg,#ffe0e8 2%,#ffdae4 32%,transparent 69%),url(park.svg) right bottom/auto 100% no-repeat,#ffdae4;padding:27px 30px;border:none;overflow:hidden}h1,h2,h3,p{margin:0}h1{font-size:34px;line-height:1.22;letter-spacing:-.055em;margin:19px 0}h2{font-size:21px;letter-spacing:-.05em}h3{font-size:17px}.tag,.chip{font-size:14px;font-weight:700;color:#bb164e;background:#ffedf3;border-radius:8px;padding:5px 10px;display:inline-flex;align-items:center;gap:5px}.dark{background:#251c24;color:white}.hero .tag{background:#fff9;color:#a71849}.hero p{display:flex;align-items:center;font-weight:600;gap:7px;font-size:15px;margin:6px 0}.hero svg{width:17px}.hero small{font-weight:800;font-size:18px;color:#a54262;margin:0 4px}.hero h1 span{display:block}.ey{font-size:13px;letter-spacing:.12em;font-weight:900}.muted,small,footer{font-size:14px;color:#786e77}.btn,.tabs button{border-radius:12px;padding:11px 15px;font-size:15px;background:#f6f3f5}.primary,.tabs .sel{background:#dc1f63;color:white}.primary:hover,.dark:hover,.tabs .sel:hover{background:#bb174e;color:white}.btn.dark{background:#251c24}.tabs{gap:7px;flex-wrap:wrap}.tabs button{padding:8px 13px}.wide{width:100%}.mt{margin-top:16px}.split{display:flex;gap:9px}.split>*{flex:1}.vote{border:1px solid #eadfe4;border-radius:12px;padding:13px 0}.vote.sel{border-color:#ec397a;background:#fff0f5;color:#c41b58}.bar{display:flex;border-radius:6px;overflow:hidden;height:9px;margin:18px 0 10px;background:#eee9ed}.legend{display:flex;flex-wrap:wrap;gap:6px 15px;font-size:14px}.legend button{font-weight:500}.dot{width:9px;height:9px;border-radius:50%}.list{padding:15px 0;border-bottom:1px solid #f1ebee}.list:last-child{border:0;padding-bottom:0}.num{font:bold 23px/1.3 Arial;letter-spacing:-.04em}.stats{display:flex;justify-content:space-around;text-align:center;gap:5px}.stats>div{flex:1}.av{width:41px;height:41px;object-fit:cover;border-radius:50%;display:inline-grid;place-items:center;background:#ffdae4;color:#38202c;font:bold italic 18px Georgia;flex:none}.field{position:relative;aspect-ratio:1.07;border-radius:16px;background:repeating-linear-gradient(120deg,#ffe4ed 0 25px,#ffdeea 25px 50px);overflow:hidden;margin-top:15px}.field>svg{width:100%;height:100%}.spot{position:absolute;transform:translate(-50%,-50%);flex-direction:column;gap:0;font-size:14px;white-space:nowrap;line-height:1.45}.spot b{font:bold 12px Arial;background:#30242e;color:#fff;padding:3px 6px;border-radius:6px 6px 0 0}.spot span{background:#fff;padding:3px 7px;border-radius:7px;box-shadow:0 2px 6px #9e224a22}.spot.mine b{background:#d71959}.spot.mine span{color:#ce1456}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:14px}.cards .box{display:grid;justify-items:center;gap:7px}.cards .av,.photo{width:95px;height:95px;font-size:36px}.form{display:grid;grid-template-columns:1fr 1fr;gap:15px}.full{grid-column:1/-1}label{font-size:14px;font-weight:700;min-width:0;display:block}input,select{font-size:16px;display:block;width:100%;min-width:0;max-width:100%;background:white;border:1px solid #e4d9df;border-radius:10px;padding:10px;margin-top:5px;height:47px}select{appearance:none;padding-right:30px;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='10'%3E%3Cpath d='M1 2l6 6 6-6' fill='none' stroke='%23655' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center}dialog{border:0;border-radius:22px;padding:23px;width:min(505px,95vw);max-width:95vw;max-height:90dvh;color:inherit}dialog::backdrop{background:#18071470}dialog .row:first-child{margin-bottom:15px}#toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);border-radius:14px;padding:12px 22px;z-index:9;text-align:center;max-width:95%;width:max-content}footer{text-align:center;margin:30px 0}table{width:100%;border-collapse:collapse;text-align:center;font-size:14px;white-space:nowrap}th,td{padding:11px 7px;border-bottom:1px solid #f0e9ec}th{background:#fff1f6}.scroll{overflow:auto}.wrap{flex-wrap:wrap}.order{display:grid;grid-template-columns:22px 1fr 85px;gap:8px;align-items:center}.order select{font-size:14px}.print{display:none}
+@media(max-width:900px){nav{gap:17px}.grid{grid-template-columns:1.3fr 1fr;gap:15px}.hero{background-position:left,70% bottom}.box{padding:17px}nav svg{display:none}}
+@media(max-width:740px){header>div{height:69px;padding:0 17px}.logo{width:80px;height:65px}nav{position:fixed;bottom:0;left:0;right:0;background:white;z-index:5;border-top:1px solid #eee;height:calc(66px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);gap:0}nav button{flex:1;flex-direction:column;gap:3px;font-size:13px}nav svg{display:block}nav .on:after{display:none}main{padding:16px 14px 95px}.grid{grid-template-columns:1fr}.stack{gap:15px}.hero{padding:21px 17px;background-size:100% 100%,auto 82%;background-position:left,right -25px bottom;background-image:linear-gradient(90deg,#ffdae4 0%,#ffdae4ee 35%,#ffdae4bb 52%,transparent 82%),url(park.svg)}.hero:before{content:'';position:absolute;inset:0;background:linear-gradient(#ffdae4 17%,transparent 32%);pointer-events:none}.hero>*{position:relative}.hero p{font-size:14px}.hero h1{font-size:27px;margin:15px 0}.cards{grid-template-columns:1fr 1fr;gap:10px}.cards .box{padding:14px 4px}.btn{padding:11px}.legend{gap:6px 10px}.row,.flex{gap:8px}h2{font-size:19px}.form{gap:12px}.num{font-size:20px}dialog{padding:17px}.tabs button{font-size:14px;padding:8px 10px}.field{max-width:450px;margin:15px auto 0}}
+@media print{body>*:not(.print){display:none!important}.print{display:block}body{background:white}td,th{border:1px solid #555}}
+.spot span{max-width:82px;overflow:hidden;text-overflow:ellipsis}.list,.cards button,h1{overflow-wrap:anywhere}.order select{min-width:0}.hero p{width:fit-content}.hero h1{max-width:72%}#who{max-width:45%;overflow-wrap:anywhere}@media(max-width:740px){.hero p{background:#ffdae4ad;border-radius:6px;padding:1px 4px}.hero h1{max-width:85%}.stats small{font-size:13px}}
+/* Leave the system's top edge over a solid white band on installed phones. */
+@media screen {
+  html.mobile-home { background-color:#fff; }
+  .mobile-home body { min-height:100vh; min-height:100dvh; }
+  .mobile-home header {
+    padding-top:20px;
+    padding-top:calc(env(safe-area-inset-top, 0px) + 20px);
+    background-color:#fff;
+  }
+}
+</style><link rel="stylesheet" href="club.css">
+<header><div><div class="clubBrand"><button onclick="go(0)"><img class="logo" src="logo.webp" alt="Happiness"></button><button class="guideBtn" onclick="modal('앱 안내',document.getElementById('guideContent').innerHTML)">앱 안내</button></div><nav></nav><button id="who" onclick="account()"></button></div></header><template id="guideContent">
+<div class="guide">
+<h3>⚾ 해피니스 야구단 전용 앱 이용 안내</h3>
+<p>안녕하세요! 해피니스 야구단의 효율적인 운영과 편리한 경기 기록 관리를 위해 우리 팀 전용 앱을 제작했습니다. 😊</p>
+<p>앞으로 경기 및 훈련 일정 확인, 참석 투표, 라인업 확인, 개인별 경기 기록 관리 등을 하나의 앱에서 이용할 수 있습니다.</p>
+<p>별도의 앱스토어 설치 없이 휴대폰 홈 화면에 추가하여 일반 앱처럼 사용할 수 있습니다.</p>
+<strong>🔗 접속 주소</strong><br><a href="https://happiness-baseball.netlify.app" target="_blank" rel="noopener">https://happiness-baseball.netlify.app</a>
+<details open><summary>📲 1. 홈 화면에 앱 설치하기</summary>
+<b>🍎 아이폰</b><ol><li>위 링크를 복사하여 Safari(사파리)에서 접속</li><li>메뉴(☰ 또는 …) → 공유 버튼 선택<br>공유 버튼이 보이면 바로 눌러 주세요.</li><li>더보기 → ‘홈 화면에 추가’ 선택</li><li>‘웹 앱으로 열기’ 활성화 후 추가</li></ol>
+<b>📱 갤럭시</b><ol><li>위 링크를 복사하여 Chrome(크롬)에서 접속</li><li>오른쪽 상단 점 세 개(⋮) 선택</li><li>‘홈 화면에 추가’ 선택</li><li>‘설치’ 선택</li></ol>
+<p class="tip">카카오톡 내부 브라우저에서 바로 진행하지 말고 Safari 또는 Chrome에서 접속해 주세요.</p></details>
+<details><summary>👤 2. 회원가입 방법</summary>
+<ol><li>홈 화면에 생성된 해피니스 앱 실행</li><li>Google 계정으로 로그인</li><li>선수 등록 선택</li><li>이름, 배번, 프로필 사진, 주·부 포지션 등 입력</li><li>희망 직책 선택 후 가입 신청</li><li>관리자 승인 후 이용 가능</li></ol>
+<p class="tip">일반 선수는 희망 직책을 ‘팀원’으로 선택해 주세요.</p></details>
+<details><summary>🔔 3. 알림 설정하기 (필수)</summary>
+<p>가입 승인 후 아래와 같이 설정해 주세요.</p>
+<ol><li>오른쪽 상단 본인 이름 선택</li><li>알림 설정 선택</li><li>원하는 알림 항목 선택</li><li>알림 켜기 → 알림 허용</li><li>테스트 알림 보내기로 정상 작동 확인</li></ol>
+<b>받을 수 있는 알림</b>
+<ul><li>경기 및 훈련 참석 투표 등록</li><li>경기 및 훈련 일정 변경·취소</li><li>미투표자 알림(이틀 전·전날 오후 7시 및 임원진 요청 시)</li><li>선발 라인업 확정</li><li>경기 결과 및 MOM 선정</li></ul>
+<p>원활한 팀 운영을 위해 가급적 모든 알림을 활성화해 주세요.</p></details>
+<details><summary>📋 4. 주요 기능 안내</summary>
+<p><b>🏠 홈</b><br>다음 경기 및 훈련 확인, 참석 투표, 개인 기록 확인</p>
+<p><b>📅 경기·훈련</b><br>월별 캘린더, 경기 및 훈련 일정, 참석 투표, 경기 결과 및 박스스코어 확인</p>
+<p><b>⚾ 라인업</b><br>감독이 확정한 선발 라인업, 타순, 수비 배치 및 대기 선수 확인</p>
+<p><b>📊 기록실</b><br>개인별 타격·투수 기록, 팀 내 순위, 경기 및 훈련 출석률 확인</p>
+<p><b>👥 선수단</b><br>팀원 정보 확인 및 본인 프로필 수정</p></details>
+<details><summary>✍️ 5. 개인 경기 기록 입력 방법</summary>
+<p class="tip">경기·훈련 → 해당 경기 선택 → 박스스코어</p>
+<ul><li>타자 기록은 이닝별 경기 기록에서 본인의 타석을 입력하면 자동 집계됩니다.</li><li>투수 기록은 투수 기록 입력란에서 작성합니다.</li><li>입력하거나 수정한 기록은 감독 승인 후 공식 기록에 반영됩니다.</li></ul></details>
+<h3>📢 팀원 여러분께 부탁드립니다.</h3>
+<p>✅ 홈 화면에 앱 추가하기<br>✅ 선수 등록 및 프로필 사진 설정하기<br>✅ 알림 수신 설정하기<br>✅ 경기 및 훈련 등록 시 참석 여부 투표하기</p>
+<p>우리 팀의 경기 기록과 추억을 차곡차곡 쌓아갈 수 있도록 많은 이용 부탁드립니다!</p>
+<p>사용하시면서 불편한 점이나 추가했으면 하는 기능이 있다면 언제든 편하게 말씀해 주세요. 지속적으로 업데이트하겠습니다.</p>
+<b class="pink">Team Happiness ⚾🩷</b></div></template>
+<main><section aria-busy="true" role="status" class="box" style="max-width:540px;margin:4vh auto;text-align:center"><img src="logo.webp" alt="Team Happiness" width="108" height="92" style="object-fit:contain"><h2>천안 해피니스 야구단</h2><p class="muted mt">최신 일정을 확인하고 있어요.</p></section></main><dialog id="pop"></dialog><div hidden class="dark" id="toast"></div><article class="print"></article></html>
