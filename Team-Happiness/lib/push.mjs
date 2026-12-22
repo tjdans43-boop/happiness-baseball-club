@@ -102,7 +102,7 @@ export async function dispatch(store,owner,message,send){
   if(!d.topics.includes(message.type==='cancel'?'change':message.type))return false
   if(message.type==='approval')return m.role===1&&!!game?.pending?.[message.slot]?.[message.category]
   if(message.type==='join')return m.uid===owner||m.role===1
-  if(message.type==='remind')return !voteClosed(game)&&game.votes[d.slot]==null
+  if(message.type==='remind')return !voteClosed(game)&&game.votes[d.slot]==null&&game.ownerAttendance?.[d.slot]==null
   return true
  })
  return deliverBatch(store,state,targets,message,send,expired)
@@ -142,10 +142,11 @@ export async function manualReminder(store,uid,owner,a,send,now=Date.now()){
  if(!me||!(uid===owner||[1,2,3].includes(me.role)))return reply({error:'임원진만 발송할 수 있습니다.'},403)
  const x=db.games.find(g=>g.id===a.id)
  if(!x)return reply({error:'해당 일정을 찾을 수 없어요. 새로고침 후 다시 확인해 주세요.'},409)
+ if(x.scheduled)return reply({error:'아직 투표를 시작하지 않았습니다.'},409)
  if(voteClosed(x))return reply({error:x.score?'경기 결과가 저장되어 투표가 마감됐어요.':'훈련 출석이 확정되어 투표가 마감됐어요.'},409)
  const schedule=[x.date,x.time,x.team,x.kind]
  if(JSON.stringify(a.schedule)!==JSON.stringify(schedule))return reply({error:'일정이 변경됐어요. 새로고침 후 다시 확인해 주세요.'},409)
- const slots=new Set(db.members.filter(m=>m.status==='active'&&x.votes[m.slot]==null).map(m=>m.slot))
+ const slots=new Set(db.members.filter(m=>m.status==='active'&&x.votes[m.slot]==null&&x.ownerAttendance?.[m.slot]==null).map(m=>m.slot))
  const state=(await load(store))?.data
  const targets=(state?.devices||[]).filter(d=>slots.has(d.slot)&&d.topics.includes('remind'))
  const count={missing:slots.size,eligible:new Set(targets.map(d=>d.slot)).size}

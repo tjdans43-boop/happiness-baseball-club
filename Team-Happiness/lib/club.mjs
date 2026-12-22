@@ -138,7 +138,7 @@ function removeMembership(games,m,purge){
   const historic=x.score||(x.att&&x.date<=today)||x.date<today||x.subs.length||Object.keys(x.records).length||Object.keys(x.plays).length
   if(purge||!historic){
    if(x.att&&i<x.att.length)x.att[i]=null
-   delete x.votes[i];delete x.notes[i]
+   delete x.votes[i];delete x.notes[i];delete x.ownerAttendance?.[i]
    if(x.bench)x.bench=x.bench.filter(id=>id!==i)
   }
   if(purge){
@@ -157,7 +157,14 @@ function removeMembership(games,m,purge){
 }
 // A legacy attendance sheet closed training only. Game voting closes on a final score.
 export function voteClosed(x){
- return !!(x.score||(x.kind===2&&x.att))
+ return !!(x.scheduled||x.score||(x.kind===2&&x.att))
+}
+function addEvent(db,data,scheduled){
+ const id=db.lastEventId=db.games.reduce((max,x)=>Math.max(max,x.id),db.lastEventId||0)+1
+ const x={...event.parse(data),id,rev:0,votes:{},notes:{},records:{},line:[],subs:[],plays:{}}
+ if(scheduled)x.scheduled=true
+ db.games.push(x)
+ return x
 }
 export async function serve(store,uid,ownerUID,a,photoId,notify){
  for(let attempt=0;attempt<5;attempt++){
@@ -292,30 +299,55 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
    const index=games.findIndex(x=>x.id===a.id)
    if(index<0||games[index].rev!==a.rev)return conflict()
    db.lastEventId=games.reduce((max,x)=>Math.max(max,x.id),db.lastEventId||0)
-   if(!games[index].score&&!games[index].att)signal=['cancel',games[index]]
+   if(!games[index].scheduled&&!games[index].score&&!games[index].att)signal=['cancel',games[index]]
    games.splice(index,1)
+ }else if(a.op==='leagueSchedule'&&staff){
+   const rows=z.array(event).min(1).max(100).parse(a.data)
+   const key=x=>JSON.stringify([x.date,x.time,x.team])
+   const seen=new Set(games.filter(x=>x.kind===0).map(key))
+   for(const row of rows){
+    if(row.kind!==0||!z.iso.date().safeParse(row.date).success||!/^([01]\d|2[0-3]):[0-5]\d$/.test(row.time))return fail('리그 날짜와 시간을 확인해 주세요.')
+    if(seen.has(key(row)))return fail(row.date+' '+row.time+' · '+row.team+' 일정이 중복됩니다.')
+    seen.add(key(row))
+   }
+   result.id=rows.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(row=>addEvent(db,row,true))[0].id
  }else if(a.op==='create'&&staff){
-   result.id=db.lastEventId=games.reduce((max,x)=>Math.max(max,x.id),db.lastEventId||0)+1
-   games.push({...event.parse(a.data),id:result.id,rev:0,votes:{},notes:{},records:{},line:[],subs:[],plays:{}})
-   signal=[games.at(-1).kind===2?'practice':'game',games.at(-1)]
+   const created=addEvent(db,a.data,z.boolean().optional().parse(a.data?.scheduled))
+   result.id=created.id
+   if(!created.scheduled)signal=[created.kind===2?'practice':'game',created]
  }else{
    const x=games.find(r=>r.id===a.id),v=a.data
    if(!x)return deny()
  const hadPitching=allowedRuns(x)!==null
  const participant=z.number().int().refine(i=>i>=0?playing(roster[i])||x.line.some(r=>r[0]===i)||x.subs.some(r=>r.id===i):Object.hasOwn(x.guests||{},String(i)))
  if(a.op==='vote'){
+ if(x.scheduled)return fail('아직 투표를 시작하지 않았습니다.')
  if(voteClosed(x))return fail('투표가 마감됐습니다.')
  const priorVote=x.votes[me.slot]
+ if(v.vote===0||v.vote===1)delete x.ownerAttendance?.[me.slot]
  x.votes[me.slot]=nat.max(2).parse(v.vote);x.notes[me.slot]=text.parse(v.note)
  // A fresh vote supersedes only that player's old manual entry.
  if(priorVote!==v.vote&&x.att&&me.slot<x.att.length)x.att[me.slot]=null
  
  }else{
  if(a.rev!==x.rev)return conflict()
- if(a.op==='editEvent'&&staff){
+ if(a.op==='openVote'&&staff){
+  if(!x.scheduled||x.score||x.att)return conflict()
+  delete x.scheduled
+  signal=[x.kind===2?'practice':'game',x]
+ }else if(a.op==='setAttendance'){
+  if(!owner)return deny()
+  if(x.scheduled)return fail('투표를 먼저 시작해 주세요.')
+  const changes=z.array(z.object({slot:nat,value:z.boolean().nullable()})).min(1).parse(v)
+  for(const {slot,value} of changes){
+   if(!playing(roster[slot])||[0,1].includes(x.votes[slot]))return conflict()
+   if(value===null)delete x.ownerAttendance?.[slot]
+   else (x.ownerAttendance??={})[slot]=value
+  }
+ }else if(a.op==='editEvent'&&staff){
   if(x.score||x.att)return fail('종료된 일정입니다.')
   const changed=event.parse({...v,kind:x.kind})
-  if(Object.keys(changed).some(k=>x[k]!==changed[k]))signal=['change',x]
+  if(!x.scheduled&&Object.keys(changed).some(k=>x[k]!==changed[k]))signal=['change',x]
   Object.assign(x,changed)
  }
  else if(x.kind===2)return deny()
@@ -401,7 +433,7 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
  if(v.pub&&line.length!==limit||new Set(ids).size!==ids.length||v.dh&&slots[limit-1][1]!==0)return fail('중복 또는 빈 자리가 있습니다.')
  for(const [key,value] of Object.entries(x.guests||{}))if(x.pending?.[key]||x.oldTotals?.[key]||x.records[key]||x.plays[key]||+key===x.mom)guests[key]=String(value)
  for(const key of Object.keys(x.separateGuests||{}))if(guests[key]!==x.guests?.[key])delete x.separateGuests[key]
- if(v.pub&&!x.pub)signal=['line',x]
+ if(!x.scheduled&&v.pub&&!x.pub)signal=['line',x]
  Object.assign(x,{line,slots,guests,bench,dh:!!v.dh,pub:!!v.pub})
  }else if(a.op==='subs'&&coach&&x.pub){
  x.subs=z.array(z.object({slot:nat.max(x.line.length-1),out:participant,id:participant,inning:nat.min(1).max(20),half:nat.max(1),kind:nat.max(3),k:nat.max(9)})).max(100).parse(v)
@@ -434,7 +466,7 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
  const totals=[small.parse(v.score?.[0]),allowedRuns(x)??x.score?.[1]??x.liveScore?.[1]??0]
  if(!live&&x.score&&Math.sign(x.score[0]-x.score[1])!==Math.sign(totals[0]-totals[1])&&Object.keys(x.decisions||{}).length)return fail('승패 변경 전 투수 결정을 해제하세요.')
  if(live)x.liveScore=totals
- else {if(!x.score)signal=['score',x];x.score=totals;delete x.liveScore}
+ else {if(!x.score)signal=['score',x];delete x.scheduled;x.score=totals;delete x.liveScore}
  x.board=[z.array(count).max(20).parse(v.board?.[0]),[]]
  Object.assign(x,z.object({away:nat.max(1),err:count,other:z.array(count).length(6),win:text,loss:text}).parse(v))
  }else return deny()
