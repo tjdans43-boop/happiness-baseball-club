@@ -355,7 +355,7 @@ function bankForm(){let b=D.bank||{};modal('팀 계좌 등록',form(inp('은행�
 function deleteBank(){if(confirm('등록된 팀 계좌를 삭제할까요?')){delete D.bank;closePop();send({op:'bank',data:null},'삭제했습니다')}}
 function recent(all=false){let done=list().filter(([x])=>x.score&&(!all||(!type||x.kind===type-1)&&(!year||x.date.startsWith(year)))).reverse()
  return done.length?box(heading(all?'경기별 박스스코어':'최근 경기')+join(done.slice(0,all?done.length:1).map(([x,i])=>btn('<span style="text-align:left"><small>'+day(x)+' · '+eventKind(x)+'</small><br>vs '+esc(x.team)+'</span><b class="num">'+x.score.join(' : ')+'</b><span class="chip">박스스코어</span>','go(5,'+i+')','row list wide')+(!all&&g?.id===x.id?'':momCard(x,false))))):''}
-function scoreLink(){return btn(g.score?'박스스코어 · 타자·투수 기록 수정':'박스스코어 · 선수 교체','go(5)','btn wide mt')}
+function scoreLink(){return btn('박스스코어','go(5)','btn wide mt')}
 let dh=false
 let reserves=[],guests={},dirty=false
 function registerGuests(set){
@@ -601,9 +601,9 @@ function boxScore(){
  const rows=appearances(),n=inns(),nums=arr(n).map(i=>i+1),data=rows.map(({id})=>g.records[id]?.b).filter(Boolean),total=(...keys)=>data.reduce((s,b)=>s+keys.reduce((v,k)=>v+b[k],0),0),our=[total(1,2,3,4),total(4),total(9),total(8),g.err??'–',total(6,7)],other=g.other||metrics.map(()=>'–')
  const teams=['해피니스',esc(g.team)]
  const lines=teams.map((team,i)=>[team,'<b class="pink">'+(i?(g.allowedRuns??totals?.[1]??'–'):(totals?.[0]??'–'))+'</b>',...[0,4,5].map(k=>(i?other:our)[k])])
- const innings=table(['팀',...nums],[[teams[0],...arr(n).map(k=>staff?btn(g.board?.[0]?.[k]??'＋','score('+(!g.score)+',0,'+k+')','pink'):g.board?.[0]?.[k]??'–')]])
+ const backToCalendar=btn('‹ 달력으로','go(1,gi)','backCalendar')
  if(g.away)lines.reverse()
- let overview=box(heading('박스스코어',(staff&&!g.score?btn('점수 입력',editScore,'pink'):'')+btn(g.score?'점수 수정':'경기 종료','score()'))+eventSelect('pickBox',true)+'<div class="match mt"><div>'+eventKind(g)+'　·　'+day(g)+'　'+g.time+'</div><div class="versus"><b>Happiness</b><strong>'+(totals?totals.join(' : '):'VS')+'</strong><b>'+esc(g.team)+'</b></div>'+esc(g.place)+' · '+(g.score?'경기 종료':g.liveScore?'진행 중':'결과 입력 전')+'</div>'+table(['팀','득점','안타','실책','사사구'],lines)+'<p class="muted mt">상대 득점 · '+runNote()+'</p>'+innings+momCard(g,true))
+ let overview=box(heading('박스스코어',backToCalendar+(staff&&!g.score?btn('점수 입력',editScore,'pink'):'')+btn(g.score?'점수 수정':'경기 종료','score()'))+eventSelect('pickBox',true)+'<div class="match mt"><div>'+eventKind(g)+'　·　'+day(g)+'　'+g.time+'</div><div class="versus"><b>Happiness</b><strong>'+(totals?totals.join(' : '):'VS')+'</strong><b>'+esc(g.team)+'</b></div>'+esc(g.place)+' · '+(g.score?'경기 종료':g.liveScore?'진행 중':'결과 입력 전')+'</div>'+table(['팀','득점','안타','실책','사사구'],lines)+'<p class="muted mt">상대 득점 · '+runNote()+'</p>'+momCard(g,true))
  const decidedName=d=>P[Object.keys(g.decisions||{}).find(id=>g.decisions[id]===d)]?.n
  const winner=decidedName(1)||g.win,loser=decidedName(2)||g.loss
  let summary=box(heading('경기 요약',btn('상세 입력',editScore,'pink'))+'<div class="row mt"><b class="pink">해피니스</b><b>'+teams[1]+'</b></div>'+join(metrics.map((m,i)=>{let a=our[i],b=other[i],max=Math.max(+a||0,+b||0,1);return '<div class="compare"><i><em style="width:'+((+a||0)*100/max)+'%"></em></i><b>'+a+'</b>'+m+'<b>'+b+'</b><i><em style="width:'+((+b||0)*100/max)+'%"></em></i></div>'}))+
@@ -741,13 +741,13 @@ let seasonYear='',scheduleKind=-1
 function gameRow([x,i]){
  const state=x.score?x.score.join(' : '):x.att&&x.kind===2?'마감':x.scheduled?'투표 전':'투표 중'
  const count=x.kind===2&&!x.scheduled?' · 참석 '+P.filter((p,j)=>!p.deleted&&attendance(x,j)).length+'명':''
- return btn('<span class="scheduleText"><small>'+x.date.slice(0,4)+'.'+day(x)+' · '+x.time+'</small><br><b class="calMark c'+x.kind+'">'+['리그','연습','훈련'][x.kind]+'</b> '+esc(x.team)+'<small>'+esc(x.place)+count+'</small></span><span class="chip">'+state+'</span>',(page===1?'selectFixture(':'go(1,')+i+')','row wide list scheduleLink')
+ return btn('<span class="scheduleText"><small>'+x.date.slice(0,4)+'.'+day(x)+' · '+x.time+'</small><br><b class="calMark c'+x.kind+'">'+['리그','연습경기','훈련'][x.kind]+'</b> '+esc(x.team)+'<small>'+esc(x.place)+count+'</small></span><span class="chip">'+state+'</span>',(page===1?'selectFixture(':'go(1,')+i+')','row wide list scheduleLink')
 }
 function seasonList(){
  const years=[...new Set(G.map(x=>x.date.slice(0,4)))].sort()
  const rows=list().filter(([x])=>(!seasonYear||x.date.startsWith(seasonYear))&&(scheduleKind<0||scheduleKind===x.kind))
  const dropdown='<select class="seasonYear" aria-label="일정 연도" onchange="seasonYear=this.value;render()"><option value="">모든 연도</option>'+join(years.map(y=>'<option '+(seasonYear===y?'selected':'')+'>'+y+'</option>'))+'</select>'
- return box(heading('시즌 일정 · '+rows.length+'건',dropdown)+'<div class="mt">'+tabs(['전체','리그','연습','훈련'],scheduleKind+1,'filterSchedule')+'</div>'+
+ return box(heading('시즌 일정 · '+rows.length+'건',dropdown)+'<div class="mt">'+tabs(['전체','리그','연습경기','훈련'],scheduleKind+1,'filterSchedule')+'</div>'+
  (join(rows.map(gameRow))||'<p class="muted mt">해당 일정이 없어요.</p>'))
 }
 function filterSchedule(i){scheduleKind=i-1;render()}
@@ -799,13 +799,13 @@ function calendarCard(){
  const rows=list().filter(([x])=>x.date.startsWith(month)),practice=rows.filter(([x])=>x.kind===2).length
  const arrow=(n,label)=>'<button aria-label="'+label+'" onclick="turnMonth('+n+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'+(n<0?'M15 5l-7 7 7 7':'M9 5l7 7-7 7')+'"/></svg></button>'
  let html='<div class="row"><div class="calNav">'+arrow(-1,'이전 달')+'<h2>'+y+'년 '+m+'월</h2>'+arrow(1,'다음 달')+'</div>'+btn('오늘','turnMonth(0)','calToday')+'</div>'
- html+='<div class="calKey"><b>리그 '+rows.filter(([x])=>x.kind===0).length+'</b><b>연습 '+rows.filter(([x])=>x.kind===1).length+'</b><b>훈련 '+practice+'</b></div><div class="calGrid">'+join([... '일월화수목금토'].map(w=>'<strong>'+w+'</strong>'))
+ html+='<div class="calKey"><b>리그 '+rows.filter(([x])=>x.kind===0).length+'</b><b>연습경기 '+rows.filter(([x])=>x.kind===1).length+'</b><b>훈련 '+practice+'</b></div><div class="calGrid">'+join([... '일월화수목금토'].map(w=>'<strong>'+w+'</strong>'))
  for(let i=0;i<Math.ceil((first+end)/7)*7;i++){
   const d=i-first+1
   if(d<1||d>end){html+='<span></span>';continue}
   const date=month+'-'+String(d).padStart(2,'0'),events=rows.filter(([x])=>x.date===date)
   const labels=events.map(([x,index])=>{
-   const training=x.kind===2,kind=['리그','연습','훈련'][x.kind]
+   const training=x.kind===2,kind=['리그','연습경기','훈련'][x.kind]
    const title=kind+' '+x.time+' '+(training?'':'VS ')+x.team
    return '<button type="button" class="calMark calEvent c'+x.kind+'" aria-label="'+esc(date+' '+title)+'" title="'+esc(title)+'" onclick="selectFixture('+index+')"'+(index===gi?' aria-current="true"':'')+'>'+
     '<span class="calKind">'+kind+'</span><time>'+x.time+'</time><span class="calTeam">'+(training?'':'VS ')+esc(x.team)+'</span></button>'
@@ -837,8 +837,8 @@ function resultHistory(){
   const result=us>them?'승':us<them?'패':'무'
   const label=x.date+' '+x.time+' '+types[x.kind]+' 해피니스 '+us+' 대 '+them+' '+x.team+' 박스스코어'
   return heading+'<button type="button" class="resultLine" onclick="go(5,'+i+')" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+
-   '<time datetime="'+x.date+'">'+x.date.slice(5).replace('-','.')+'</time><span class="outcome '+(us>them?'won':us<them?'lost':'draw')+'">'+result+'</span>'+
-   '<span>해피니스</span><b>'+us+' : '+them+'</b><span class="rival">'+esc(x.team)+'</span><span aria-hidden="true">›</span></button>'
+   '<span class="resultHome"><time datetime="'+x.date+'">'+x.date.slice(5).replace('-','.')+'</time><span class="outcome '+(us>them?'won':us<them?'lost':'draw')+'">'+result+'</span>'+
+   '<span>해피니스</span></span><b>'+us+' : '+them+'</b><span class="resultAway"><span class="rival">'+esc(x.team)+'</span><span aria-hidden="true">›</span></span></button>'
  }).join('')
  return '<section id="gameHistory" class="box" tabindex="-1">'+heading('경기 결과 · '+done.length+'경기',btn('달력으로','scrollFixture(\'fixtureCalendar\')','pink'))+
  (rows||'<p class="muted mt">종료된 경기가 아직 없어요.</p>')+'</section>'
