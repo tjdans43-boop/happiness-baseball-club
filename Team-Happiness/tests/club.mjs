@@ -278,7 +278,7 @@ test('V10 진행 점수와 종료 권한, 이닝 보호, 투수 결정',async()=
  for(let i=0;i<4;i++)await act(i,'liveScore',data)
  await act(4,'liveScore',data,403)
  const game=(await call(4)).games[0]
- assert.deepEqual(game.liveScore,[3,1])
+ assert.deepEqual(game.liveScore,[3,0]) // No approved pitcher yet. Ignore the old manual opponent score.
  assert.equal(game.score,undefined)
  await act(3,'extendBoard',8)
  await act(4,'shrinkBoard',8,403)

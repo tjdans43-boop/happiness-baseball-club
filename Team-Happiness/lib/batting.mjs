@@ -23,7 +23,7 @@ function parseAppearance(value){
   .replace(/(타점|득점|도루)\s*(\d+)(?=$|[,，)\s])/g,'$2$1')
   .replace(/([가-힣])(?=\d+(?:타점|득점|도루))/g,'$1 ')
   .split(/[\s,，、/;·+()（）]+/).filter(Boolean)
- let hr=0,rbi=false,runs=false
+ let hr=0,rbi=false,runs=false,fielded=false
  for(const item of parts){
   const mark=item.match(/^(\d{0,2})(타점|도루|득점)$/)
   if(mark){
@@ -33,6 +33,9 @@ function parseAppearance(value){
    if(i===11)runs=true
    continue
   }
+  // The keypad also inserts commas before modifiers. A new line always starts a new PA.
+  if(fielded && /^(실책|야선|야수선택)$/.test(item))continue
+  fielded=/^(?:[1-9유투포일이삼좌중우내외]?(?:땅|플|직|파플|땅볼|플라이|직선타)|내야땅볼|외야플라이)$/.test(item)
   if(/^(희타|희생번트|도루자|도실|폭투|포일|견제사|주루사|보크)$/.test(item))continue
   const i=columns.findIndex(re=>re?.test(item))
   if(i<0){unknown.push(item);continue}

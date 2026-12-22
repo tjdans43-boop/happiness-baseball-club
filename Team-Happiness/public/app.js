@@ -15,7 +15,7 @@ hideActions()
 }
 function home(){let a=G.filter(x=>x.score),w=a.filter(x=>x.score[0]>x.score[1]).length,l=a.filter(x=>x.score[0]<x.score[1]).length
 return '<div class="grid"><div class="stack"><section class="hero"><div class="flex"><span class="chip dark">'+(g.score?'경기 종료':'다음 경기')+'</span><span class="tag">'+eventKind(g)+'</span></div><h1>Happiness<span><small>vs</small> '+esc(g.team)+'</span></h1><p>'+icon(1)+g.date.slice(0,4)+'.'+day(g)+' '+g.time+'</p><p>'+icon(5)+esc(g.place)+'</p></section>'+voteBox()+trainingCard()+recent()+box(heading('경기 일정',btn('전체 보기','go(1)','pink'))+join(list().filter(([x,i])=>i!==gi&&x.kind!==2&&!x.score).slice(0,3).map(gameRow))||'')+'</div><div class="stack">'+box(heading('선발 라인업',btn(director?'라인업 관리':'라인업 보기','go(2)','pink'))+(g.pub?diagram(g.line,g.bench||[],false):'<p class="mt muted">아직 발표 전입니다.</p>')+(g.pub&&g.line.some(r=>r[0]===M)?'<div class="mt chip wide">내 포지션　'+(outsidePitcher(g.line.findIndex(r=>r[0]===M))?'선발':(g.line.findIndex(r=>r[0]===M)+1)+'번 타자')+' · '+positions[g.line.find(r=>r[0]===M)[1]]+'</div>':''))+box(heading('팀 전적',btn('기록실','go(3)','pink'))+'<div class="mt">'+stats([['경기',a.length],['승',w],['무',a.length-w-l],['패',l],['승률',ratio(w,w+l)]])+'</div>')+box(heading('나의 기록',btn('기록 입력','recordPick()','pink'))+'<div class="mt">'+myStats(M)+'</div>')+bankCard()+'</div></div>'}
-function voteBox(){if(g.kind===2&&g.att)return box(heading('훈련 참석 내역')+'<p class="mt">참석 '+g.att.filter(Boolean).length+'명</p><p class="muted">'+g.att.map((v,i)=>v?who(i):'').filter(Boolean).join(' · ')+'</p><div class="split mt">'+btn('출석부','practiceStats()')+btn('참석 메모','notes()')+'</div>');if(g.score)return box(heading('경기 종료 · '+g.score.join(' : '),btn('기록 입력','record('+gi+')'))+momCard(g,true)+scoreLink())
+function voteBox(){if(g.kind===2&&g.att)return box(heading('훈련 참석 내역')+'<p class="mt">참석 '+g.att.filter(Boolean).length+'명</p><p class="muted">'+g.att.map((v,i)=>v?who(i):'').filter(Boolean).join(' · ')+'</p><div class="split mt">'+btn('출석부','practiceStats()')+btn('참석 메모','notes()')+'</div>');if(g.score)return box(heading('경기 종료 · '+g.score.join(' : '),btn('내 기록 수정','record('+gi+')'))+momCard(g,true)+scoreLink())
 let counts=answers.map((a,i)=>P.filter((p,j)=>!p.inactive&&(g.votes[j]??3)===i).length)
 return box(heading(g.kind===2?'훈련 참석 투표':'경기 참석 투표','<small>총 '+activeIds().length+'명</small>')+'<div class="mt split">'+join(answers.slice(0,3).map((a,i)=>btn(icon([6,7,8][i])+a,'vote('+i+')','vote '+(g.votes[M]===i?'sel':''))))+'</div><div class="bar">'+join(counts.map((n,i)=>'<div style="background:'+colors[i]+';width:'+100*n/activeIds().length+'%"></div>'))+'</div><div class="legend">'+join(counts.map((n,i)=>btn('<i class="dot" style="background:'+colors[i]+'"></i>'+answers[i]+' <b>'+n+'</b>','voters('+i+')','')))+'</div>'+namesByVote()+remindButton(counts[3])+memoUI())}
 function remindButton(n){
@@ -104,9 +104,43 @@ function crown(rank){
  const [fill,edge]=[['#ffc936','#a96800'],['#c9d6e4','#697991'],['#e89b63','#924c27']][rank-1]
  return '<svg aria-hidden="true" class="crown" viewBox="0 0 28 24" fill="'+fill+'" stroke="'+edge+'" stroke-width="1.35" stroke-linejoin="round"><path d="M2 7l7 5 5-9 5 9 7-5-3 12H5Z"/><rect x="5" y="19" width="18" height="3" rx="1.3"/><circle cx="2.5" cy="6" r="1.7"/><circle cx="14" cy="3" r="1.7"/><circle cx="25.5" cy="6" r="1.7"/><path d="M14 11l2 3-2 2-2-2z" fill="white" stroke="none"/></svg>'
 }
-function rankRows(rows,mode){
+const battingHeads=['순위','선수','경기','타율','타수','안타','2루타','3루타','홈런','타점','볼넷','사구','삼진','도루','출루율','장타율','OPS']
+const rankHeads=[battingHeads,['순위','선수','등판','ERA','이닝','승','패','홀드','세이브','탈삼진','피안타','피홈런','볼넷','사구','실점','자책점','WHIP']]
+// Column indices refer to the data before the rank cell is added.
+const rankColumns=[2,2]
+function lowFirst(mode,column){
+ return mode===1&&(column===2||column===15)
+}
+function sortRecords(column){
+ if(!Number.isInteger(column)||column<1||column>=rankHeads[sub].length-1)return
+ const left=$('#statRanks').scrollLeft
+ rankColumns[sub]=column
+ render()
+ const panel=$('#statRanks')
+ if(!panel)return
+ panel.scrollLeft=left
+ panel.querySelector('[aria-sort] button')?.focus({preventScroll:true})
+}
+function rankTable(rows,mode){
+ const heads=rankHeads[mode],active=rankColumns[mode]+1
+ const low=lowFirst(mode,active-1),direction=low?'ascending':'descending'
+ const head=heads.map((label,j)=>{
+  if(j<2)return '<th scope="col">'+label+'</th>'
+  return '<th scope="col"'+(j===active?' aria-sort="'+direction+'"':'')+'>'+
+   btn(label,'sortRecords('+(j-1)+')','statSort')+'</th>'
+ })
+ const body=rows.map(row=>'<tr>'+join(row.map((v,j)=>{
+  // Keep the exact out count until after sorting, then display partial innings.
+  const display=mode===1&&j===4?Math.floor(v/3)+['','⅓','⅔'][v%3]:v
+  return '<td'+(j===active?' class="rankValue"':'')+'>'+display+'</td>'
+ }))+'</tr>')
+ return '<p class="mt muted" aria-live="polite"><b class="pink">'+heads[active]+' 순위</b> · '+(low?'낮은':'높은')+' 순</p>'+
+  '<div id="statRanks" class="scroll mt"><table><thead><tr>'+join(head)+'</tr></thead><tbody>'+join(body)+'</tbody></table></div>'
+}
+function rankRows(rows,mode,column=2){
  if(mode===2)return rows.sort((a,b)=>b[1]-a[1])
- const score=r=>r[2]==='–'?Infinity:Number(r[2])*(mode===0?-1:1)
+ const direction=lowFirst(mode,column)?1:-1
+ const score=r=>r[column]==='–'?Infinity:Number(r[column])*direction
  rows.sort((a,b)=>score(a)-score(b))
  let place=0,prev=null
  return rows.map((row,i)=>{
@@ -146,9 +180,9 @@ function attendanceView(){
  '총 횟수에는 예정 일정도 포함해요. 출석률은 참석과 불참만으로 계산하며 미정·미투표는 제외해요. 기존 확정 출석은 유지돼요.</p></section>'
 }
 function records(){let years=[...new Set(G.map(x=>x.date.slice(0,4)))],games=G.filter(x=>(!type||x.kind===type-1)&&(!year||x.date.startsWith(year))),rows=[]
-if(type!==3)P.forEach((p,i)=>{if(p.deleted)return;let a=aggregate(i,games),n=btn(who(i),'profile('+i+')','');if(sub===0&&a.ab)rows.push([n,a.ab,a.avg,a.a,a.H,a.b[2],a.b[3],a.h,a.r,a.b[6],a.b[7],a.b[8],a.sb,a.ob,a.sl,a.ops]);if(sub===1&&a.ap)rows.push([n,a.ap,a.era,a.inn,...a.dec,a.ks,a.p[1],a.p[7],a.p[2],a.p[6],a.p[4],a.p[5],a.whip])})
-rows=rankRows(rows,sub)
-return '<div class="stack">'+heading('기록실',type===3?'':btn(icon(9)+'내 기록 입력','recordPick()','btn primary'))+(type===3?'':pendingPanel(games))+box('<div class="row wrap">'+tabs(['전체','리그경기','연습경기','출석부'],type,'setType')+'<div><select onchange="year=this.value;render()"><option value="">통산</option>'+join(years.map(y=>'<option '+(year===y?'selected':'')+'>'+y+'</option>'))+'</select></div></div><div class="mt">'+(type===3?'':tabs(['타자','투수'],sub,'setSub'))+'</div>'+(type===3?attendanceView():(rows.length?table([['순위','선수','경기','타율','타수','안타','2루타','3루타','홈런','타점','볼넷','사구','삼진','도루','출루율','장타율','OPS'],['순위','선수','등판','ERA','이닝','승','패','홀드','세이브','탈삼진','피안타','피홈런','볼넷','사구','실점','자책점','WHIP']][sub],rows):'<p class="mt">해당 기록이 없습니다.</p>')+'<p class="mt muted">'+(sub===0?'타율 높은 순 · 동률은 공동 순위':'평균자책점 낮은 순 · 9이닝 기준 · 동률은 공동 순위')+'</p>'))+(type===3?practiceList():recent(true))+'</div>'}
+if(type!==3)P.forEach((p,i)=>{if(p.deleted)return;let a=aggregate(i,games),n=btn(who(i),'profile('+i+')','');if(sub===0&&a.ab)rows.push([n,a.ab,a.avg,a.a,a.H,a.b[2],a.b[3],a.h,a.r,a.b[6],a.b[7],a.b[8],a.sb,a.ob,a.sl,a.ops]);if(sub===1&&a.ap)rows.push([n,a.ap,a.era,a.p[0],...a.dec,a.ks,a.p[1],a.p[7],a.p[2],a.p[6],a.p[4],a.p[5],a.whip])})
+rows=rankRows(rows,sub,rankColumns[sub])
+return '<div class="stack">'+heading('기록실',type===3?'':btn(icon(9)+'내 기록 입력','recordPick()','btn primary'))+(type===3?'':pendingPanel(games))+box('<div class="row wrap">'+tabs(['전체','리그경기','연습경기','출석부'],type,'setType')+'<div><select onchange="year=this.value;render()"><option value="">통산</option>'+join(years.map(y=>'<option '+(year===y?'selected':'')+'>'+y+'</option>'))+'</select></div></div><div class="mt">'+(type===3?'':tabs(['타자','투수'],sub,'setSub'))+'</div>'+(type===3?attendanceView():(rows.length?rankTable(rows,sub):'<p class="mt">해당 기록이 없습니다.</p>')+'<p class="mt muted">'+(sub===0?'항목을 누르면 높은 순으로 정렬됩니다. 동률은 공동 순위입니다.':'항목을 누르면 순위가 바뀝니다. ERA는 9이닝 기준이며 동률은 공동 순위입니다.')+'</p>'))+(type===3?practiceList():recent(true))+'</div>'}
 function setType(i){type=i;render()}function setSub(i){if(type===3||![0,1].includes(i))return;sub=i;render()}
 function pendingPanel(games){
  const items=[]
@@ -216,7 +250,7 @@ function record(j,i=M,back=page===5,mode){
  const pending=x.pending?.[i]?.p
  const values=pending||r.p||[]
  const fields=join(pit.map((l,k)=>inp(l,'p'+k,values[k]??0,'number','min=0 max=999 required')))
- modal(title,intro+'<p class="mt">1이닝은 아웃 3개입니다. 2⅓이닝은 7을 입력하세요.</p>'+
+ modal(title,intro+'<p class="mt">1이닝은 아웃 3개입니다. 2⅓이닝은 7을 입력하세요.</p><p class="muted mt">승인된 실점 합계가 상대 점수입니다. 승패가 바뀌면 투수 결정을 다시 지정하세요.</p>'+
  (pending?'<p class="pink mt">감독 승인 대기 중 · 제출한 기록을 수정합니다.</p>':'')+
  form(fields+'<div id="error" class="full pink"></div>',director&&!pending?'저장 및 승인':director?'대기 기록 수정':'감독 승인 요청'))
  recordDeleteAction(x,i,'p')
@@ -286,7 +320,7 @@ function bankForm(){let b=D.bank||{};modal('팀 계좌 등록',form(inp('은행�
 function deleteBank(){if(confirm('등록된 팀 계좌를 삭제할까요?')){delete D.bank;closePop();send({op:'bank',data:null},'삭제했습니다')}}
 function recent(all=false){let done=list().filter(([x])=>x.score&&(!all||(!type||x.kind===type-1)&&(!year||x.date.startsWith(year)))).reverse()
  return done.length?box(heading(all?'경기별 박스스코어':'최근 경기')+join(done.slice(0,all?done.length:1).map(([x,i])=>btn('<span style="text-align:left"><small>'+day(x)+' · '+eventKind(x)+'</small><br>vs '+esc(x.team)+'</span><b class="num">'+x.score.join(' : ')+'</b><span class="chip">박스스코어</span>','go(5,'+i+')','row list wide')+(!all&&g?.id===x.id?'':momCard(x,false))))):''}
-function scoreLink(){return btn('박스스코어 · 선수 교체','go(5)','btn wide mt')}
+function scoreLink(){return btn(g.score?'박스스코어 · 타자·투수 기록 수정':'박스스코어 · 선수 교체','go(5)','btn wide mt')}
 let dh=false
 let reserves=[],guests={},dirty=false
 function registerGuests(set){
@@ -418,7 +452,7 @@ function publish(pub){
 }
 function sheet(){
  let s='<img src="logo.webp" width="86"><h2>Happiness 선발 오더지</h2><p>'+g.date+' '+g.time+' · '+esc(g.place)+'</p><p>상대 팀　'+esc(g.team)+'　선공 / 후공</p>'+table(['타순','배번','성명','수비','교체'],draft.map(([i,k],j)=>[dh&&k===0?'–':j+1,P[i]?.num??'–',esc(P[i]?.n||'–'),k===9?'DH':code[k]+' ('+(k+1)+')',g.subs.filter(r=>r.slot===j).map(r=>r.inning+'회 '+who(r.id)).join('<br>')]))+'<p class="mt">후보　'+waiting(draft,reserves).map(who).join(', ')+'</p><p class="mt">감독 서명 __________________</p>';$('.print').innerHTML=s;modal('오더지 미리보기',s+btn('인쇄 / PDF 저장','closePop();window.print()','btn primary wide mt'))}
-const kinds=['대타','대주자','수비 교체','투수 교체'],metrics=['안타','홈런','도루','삼진','실책','사사구'],arr=n=>Array.from({length:n},(_,i)=>i),when=r=>r.inning+'회'+(r.half?'말':'초'),slotName=j=>outsidePitcher(j)?'투수':j+1+'번',inns=()=>Math.max(g.board?.[0]?.length||7,g.board?.[1]?.length||0,...g.subs.map(r=>r.inning),...Object.values(g.pending||{}).flatMap(r=>Object.keys(r.b||{}).map(Number)),...Object.values(g.plays).flatMap(a=>Object.keys(a).map(Number)))
+const kinds=['대타','대주자','수비 교체','투수 교체'],metrics=['안타','홈런','도루','삼진','실책','사사구'],arr=n=>Array.from({length:n},(_,i)=>i),when=r=>r.inning+'회'+(r.half?'말':'초'),slotName=j=>outsidePitcher(j)?'투수':j+1+'번',inns=()=>Math.max(g.board?.[0]?.length||7,...g.subs.map(r=>r.inning),...Object.values(g.pending||{}).flatMap(r=>Object.keys(r.b||{}).map(Number)),...Object.values(g.plays).flatMap(a=>Object.keys(a).map(Number)))
 function appearances(){
  let rows=g.line.flatMap(([id,k],slot)=>[{id,k,slot},...g.subs.filter(r=>r.slot===slot)])
  for(let id of new Set([...Object.keys(g.records),...Object.keys(g.pending||{}),...Object.keys(g.oldTotals||{})].map(Number)))if(!rows.some(r=>r.id===id))rows.push({id,k:P[id].p,slot:-1})
@@ -464,7 +498,7 @@ function setDecision(id){
 function removeInning(){
  const n=inns()
  if(n<=1)return say('1회는 남겨 두세요.')
- if(g.subs.some(r=>r.inning>=n)||Object.values(g.plays).some(row=>row[n])||g.board?.some(row=>Number(row[n-1])>0))return say(n+'회 득점, 교체 또는 타석 기록을 먼저 수정하세요.')
+ if(g.subs.some(r=>r.inning>=n)||Object.values(g.plays).some(row=>row[n])||Number(g.board?.[0]?.[n-1])>0)return say(n+'회 득점, 교체 또는 타석 기록을 먼저 수정하세요.')
  if(confirm('마지막 '+n+'회를 삭제할까요?'))update('shrinkBoard',n,'마지막 이닝을 삭제했습니다')
 }
 function pitcherRows(){
@@ -518,14 +552,23 @@ function recordDeleteAction(x,id,kind){
   send({op:'deleteRecord',id:x.id,rev:x.rev,slot:id,data:kind},label+' 기록을 삭제했습니다')
  }
 }
+function opponentRuns(){
+ return g.allowedRuns??g.score?.[1]??g.liveScore?.[1]??0
+}
+function runNote(){
+ const pending=Object.values(g.pending||{}).some(r=>r.p)
+ return (g.allowedRuns!=null?'승인된 우리 팀 투수 실점 합계 '+g.allowedRuns+'점':g.score||g.liveScore?'승인된 투수 기록이 없어 저장된 상대 점수를 표시합니다.':'투수 기록 승인 전에는 상대 점수가 0점으로 저장됩니다.')+(pending?' · 승인 대기 중인 변경은 제외됩니다.':'')
+}
 function boxScore(){
  const totals=g.score||g.liveScore
  const editScore=g.score?'score()':'score(true)'
 
  const rows=appearances(),n=inns(),nums=arr(n).map(i=>i+1),data=rows.map(({id})=>g.records[id]?.b).filter(Boolean),total=(...keys)=>data.reduce((s,b)=>s+keys.reduce((v,k)=>v+b[k],0),0),our=[total(1,2,3,4),total(4),total(9),total(8),g.err??'–',total(6,7)],other=g.other||metrics.map(()=>'–')
- let teams=['해피니스',esc(g.team)],lines=[0,1].map(i=>[teams[i],...arr(n).map(k=>staff?btn(g.board?.[i][k]??'＋','score('+(!g.score)+','+i+','+k+')','pink'):g.board?.[i][k]??'–'),'<b class="pink">'+(totals?.[i]??'–')+'</b>',...[0,4,5].map(k=>(i?other:our)[k])])
+ const teams=['해피니스',esc(g.team)]
+ const lines=teams.map((team,i)=>[team,'<b class="pink">'+(i?(g.allowedRuns??totals?.[1]??'–'):(totals?.[0]??'–'))+'</b>',...[0,4,5].map(k=>(i?other:our)[k])])
+ const innings=table(['팀',...nums],[[teams[0],...arr(n).map(k=>staff?btn(g.board?.[0]?.[k]??'＋','score('+(!g.score)+',0,'+k+')','pink'):g.board?.[0]?.[k]??'–')]])
  if(g.away)lines.reverse()
- let overview=box(heading('박스스코어',(staff&&!g.score?btn('점수 입력',editScore,'pink'):'')+btn(g.score?'결과 수정':'경기 종료','score()'))+eventSelect('pickBox',true)+'<div class="match mt"><div>'+eventKind(g)+'　·　'+day(g)+'　'+g.time+'</div><div class="versus"><b>Happiness</b><strong>'+(totals?totals.join(' : '):'VS')+'</strong><b>'+esc(g.team)+'</b></div>'+esc(g.place)+' · '+(g.score?'경기 종료':g.liveScore?'진행 중':'결과 입력 전')+'</div>'+table(['팀',...nums,'R','H','E','B'],lines)+'<p class="muted mt">득점 · 안타 · 실책 · 사사구 순서입니다.</p>'+momCard(g,true))
+ let overview=box(heading('박스스코어',(staff&&!g.score?btn('점수 입력',editScore,'pink'):'')+btn(g.score?'점수 수정':'경기 종료','score()'))+eventSelect('pickBox',true)+'<div class="match mt"><div>'+eventKind(g)+'　·　'+day(g)+'　'+g.time+'</div><div class="versus"><b>Happiness</b><strong>'+(totals?totals.join(' : '):'VS')+'</strong><b>'+esc(g.team)+'</b></div>'+esc(g.place)+' · '+(g.score?'경기 종료':g.liveScore?'진행 중':'결과 입력 전')+'</div>'+table(['팀','득점','안타','실책','사사구'],lines)+'<p class="muted mt">상대 득점 · '+runNote()+'</p>'+innings+momCard(g,true))
  const decidedName=d=>P[Object.keys(g.decisions||{}).find(id=>g.decisions[id]===d)]?.n
  const winner=decidedName(1)||g.win,loser=decidedName(2)||g.loss
  let summary=box(heading('경기 요약',btn('상세 입력',editScore,'pink'))+'<div class="row mt"><b class="pink">해피니스</b><b>'+teams[1]+'</b></div>'+join(metrics.map((m,i)=>{let a=our[i],b=other[i],max=Math.max(+a||0,+b||0,1);return '<div class="compare"><i><em style="width:'+((+a||0)*100/max)+'%"></em></i><b>'+a+'</b>'+m+'<b>'+b+'</b><i><em style="width:'+((+b||0)*100/max)+'%"></em></i></div>'}))+
@@ -535,7 +578,7 @@ function boxScore(){
  const label=r=>[r.slot<0?'–':slotName(r.slot),player(r),codes[r.k]]
  let pitchers=pitcherRows()
  let pitching=box(heading('투수',btn(coach?'투수 기록 입력':'내 투수 기록 입력','pickPitcher()','pink'))+(staff&&pitchers.length>1?btn('등판 순서 변경','editPitchOrder()','btn wide mt'):'')+'<p class="muted mt">투수 이름을 눌러 투구 기록을 입력하거나 수정하세요.'+(g.score&&staff?' 투구 기록을 저장한 뒤 결정 칸에서 승리·패배·홀드·세이브를 지정하세요.':'')+'</p>'+table(['투수명',...(g.score?['결정']:[]),'이닝','피안타','피홈런','볼넷','사구','실점','자책점','탈삼진','ERA'],pitchers.map((r,i)=>{let p=g.records[r.id]?.p;const decision=decisions[g.decisions?.[r.id]||0];return ['<small class="pitchRole">'+moundRole(i,pitchers.length)+'</small><br>'+player(r,true),...(g.score?[p&&staff?btn(decision,'setDecision('+r.id+')','btn pink'):p?decision:'–']:[]),...p?[Math.floor(p[0]/3)+['','⅓','⅔'][p[0]%3],p[1],p[7]??0,p[2],p[6]??0,p[4],p[5],p[3],p[0]?(p[5]*27/p[0]).toFixed(2):'–']:Array(9).fill('–')]})))
- let batting=box(heading('타자')+'<p class="muted mt">이닝별 경기 기록에서 입력하세요. 승인된 기록만 자동 집계됩니다.</p>'+table(['타순','선수명','포지션','타수','안타','타점','홈런','사사구','도루','득점','삼진','타율'],rows.map(r=>{let b=g.records[r.id]?.b,h=b&&b[1]+b[2]+b[3]+b[4];return [...label(r),...b?[b[0],h,b[5],b[4],b[6]+b[7],b[9],b[11],b[8],ratio(h,b[0])]:Array(9).fill('–')]})))
+ let batting=box(heading('타자')+'<p class="muted mt">선수 이름을 눌러 이닝별 기록을 수정하세요. 승인된 기록만 자동 집계됩니다.</p>'+table(['타순','선수명','포지션','타수','안타','타점','홈런','사사구','도루','득점','삼진','타율'],rows.map(r=>{let b=g.records[r.id]?.b,h=b&&b[1]+b[2]+b[3]+b[4];return [...label(r),...b?[b[0],h,b[5],b[4],b[6]+b[7],b[9],b[11],b[8],ratio(h,b[0])]:Array(9).fill('–')]})))
  let plays=box(heading('이닝별 경기 기록',staff?'<div class="flex">'+btn('이닝 추가','extraInning()','pink')+btn('이닝 삭제','removeInning()','muted')+'</div>':'')+'<p class="muted mt">같은 회에 다시 타석에 서면 해당 칸에서 ‘＋ 타석 추가’를 누르세요. 감독이 승인하면 개인 기록에 합산됩니다.</p>'+table(['타순','선수명','포지션',...nums.map(i=>i+'회')],rows.map(r=>[...label(r),...nums.map(i=>btn(((g.pending?.[r.id]?.b??g.plays[r.id])?.[i]||'＋').split(/\r?\n/).map(esc).join('<br>'),'playForm('+r.id+','+i+')','cell '+((g.pending?.[r.id]?.b??g.plays[r.id])?.[i]?'':'blank')))])))
  return '<div class="stack board">'+overview+pendingPanel([g])+'<div class="grid">'+summary+swaps+'</div>'+pitching+batting+plays+'</div>'
 }
@@ -544,7 +587,7 @@ function extraInning(){let n=inns();if(n>=20)return say('최대 20회까지 지�
 function playForm(id,i){
  if((!staff&&id!==M)||P[id]?.inactive)return
  const pending=g.pending?.[id]?.b,old=(pending??g.plays[id])?.[i]||'',r=g.records[id]
- const choices=['좌안','중안','우안','2루타','3루타','홈런','그라운드 홈런','4구','사구','삼진','투땅','포땅','1땅','2땅','3땅','유땅','투플','포플','1플','2플','3플','유플','좌플','중플','우플','희플','희생번트','실책','도루','득점','1타점','2타점','3타점','4타점']
+ const choices=['좌안','중안','우안','2루타','3루타','홈런','그라운드 홈런','4구','사구','삼진','투땅','포땅','1땅','2땅','3땅','유땅','투플','포플','1플','2플','3플','유플','좌플','중플','우플','희플','희생번트','실책','야수선택','도루','득점','1타점','2타점','3타점','4타점']
  modal(i+'회 · '+who(id),form(
   '<div class="full"><div id="paRows"></div>'+btn('＋ 타석 추가','','btn wide mt pink paAdd')+'</div>'+
   '<div class="full playKeys">'+join(choices.map(a=>btn(a,'','btn')))+btn('내용 지우기','','btn pink')+'</div>'+
@@ -594,6 +637,7 @@ function playForm(id,i){
   const field=current.querySelector('input')
   const before=field.value.trim()
   if(key==='내용 지우기')field.value=''
+  else if(key==='야수선택'&&/^(?:[1-9유투포일이삼좌중우내외]?(?:땅|땅볼|플|직|파플|플라이|직선타)|내야땅볼|외야플라이)$/.test(before))field.value=before+'(야선)'
   else if(key.endsWith('타점')&&before){
    field.value=/\(\d+타점\)/.test(before)?before.replace(/\(\d+타점\)/,'('+key+')'):before+'('+key+')'
   }else field.value=before?before+', '+key:key
@@ -622,18 +666,21 @@ function score(live=false,row,col){
  if(!staff)return
  live=live&&!g.score
 
- let n=inns(),data=g.board||[[],[]]
- modal(live?'점수 입력':g.score?'경기 결과 수정':'경기 종료',form((live?'<p class="full muted">경기는 계속 진행됩니다. 한 팀만 입력하면 다른 팀은 0점으로 저장됩니다.</p>':g.score?'':'<p class="full muted">양 팀의 최종 점수를 저장하면 경기가 종료되고 참석 투표가 마감됩니다. 종료 후에도 결과를 수정할 수 있어요.</p>')+choice('해피니스 공격 순서','away',['선공','후공'],g.away||0)+'<div></div>'+['해피니스',esc(g.team)].map((a,i)=>'<div>'+inp(a+(live?' 현재 점수':' 최종 점수'),'sum'+i,(g.score||g.liveScore)?.[i]??'','number','min=0')+'</div>').join('')+
- '<div class="full"><b>이닝별 득점</b><p class="muted">이닝별 득점을 입력한 팀은 합계가 자동 계산됩니다. 빈칸은 미기록으로 표시돼요.</p><div class="scroll"><table><tr><th>팀</th>'+join(arr(n).map(i=>'<th>'+(i+1)+'</th>'))+'</tr>'+join(data.map((a,i)=>'<tr><td>'+(i?'상대':'우리')+'</td>'+join(arr(n).map(j=>'<td><input type="number" min="0" max="99" aria-label="'+(i?'상대':'우리')+(j+1)+'회" style="width:57px" name="a'+i+'_'+j+'" value="'+(a[j]==='–'?'':a[j]??'')+'"></td>'))+'</tr>'))+'</table></div></div>'+inp('우리 팀 실책','err',g.err,'number','min=0')+'<div></div>'+join(metrics.map((m,i)=>inp('상대 '+m,'o'+i,g.other?.[i]??'','number','min=0')))+'<p class="full muted">아래 이름은 경기 요약용입니다. 우리 팀 개인 성적은 종료 후 투수 표에서 결정을 지정하세요.</p>'+inp('승리투수','win',g.win,'text','maxlength=24')+inp('패전투수','loss',g.loss,'text','maxlength=24')+'<p id="err" class="pink full"></p>',live?'점수 저장':g.score?'수정 내용 저장':'결과 저장 및 경기 종료'))
+ const n=inns(),a=g.board?.[0]||[]
+ modal(live?'점수 입력':g.score?'경기 결과 수정':'경기 종료',form(
+ '<p class="full muted">'+(live?'경기는 계속 진행됩니다.':'종료 후에도 점수와 타자·투수 기록을 수정할 수 있습니다.')+'</p>'+
+ choice('해피니스 공격 순서','away',['선공','후공'],g.away||0)+'<div></div>'+
+ inp('해피니스 득점','sum0',(g.score||g.liveScore)?.[0]??'','number','min=0 max=999 required')+
+ '<div><b>'+esc(g.team)+' 득점</b><h2 class="pink">'+opponentRuns()+'점</h2></div><p class="full muted">'+runNote()+'</p>'+
+ '<div class="full"><b>해피니스 이닝별 득점</b><p class="muted">이닝별 점수를 입력하면 우리 팀 득점이 자동 계산됩니다.</p><div class="scroll"><table><tr>'+join(arr(n).map(i=>'<th>'+(i+1)+'회</th>'))+'</tr><tr>'+join(arr(n).map(j=>'<td><input type="number" min="0" max="99" aria-label="우리'+(j+1)+'회" style="width:57px" name="a0_'+j+'" value="'+(a[j]==='–'?'':a[j]??'')+'"></td>'))+'</tr></table></div></div>'+inp('우리 팀 실책','err',g.err,'number','min=0')+'<div></div>'+join(metrics.map((m,i)=>inp('상대 '+m,'o'+i,g.other?.[i]??'','number','min=0')))+'<p class="full muted">아래 이름은 경기 요약용입니다. 우리 팀 개인 성적은 종료 후 투수 표에서 결정을 지정하세요.</p>'+inp('승리투수','win',g.win,'text','maxlength=24')+inp('패전투수','loss',g.loss,'text','maxlength=24')+'<p id="err" class="pink full"></p>',live?'점수 저장':g.score?'수정 내용 저장':'결과 저장 및 경기 종료'))
  let formEl=$('#pop form')
  function values(i){return arr(n).map(j=>formEl.elements['a'+i+'_'+j].value)}
  function calc(i){let a=values(i),sum=formEl.elements['sum'+i];sum.readOnly=a.some(Boolean);if(sum.readOnly)sum.value=a.reduce((s,v)=>s+Number(v),0);else if(sum.dataset.auto)sum.value='';if(sum.readOnly)sum.dataset.auto='1';else delete sum.dataset.auto}
- for(let i of [0,1]){calc(i);values(i).forEach((v,j)=>formEl.elements['a'+i+'_'+j].oninput=()=>calc(i))}
+ calc(0);values(0).forEach((v,j)=>formEl.elements['a0_'+j].oninput=()=>calc(0))
  if(row!=null)formEl.elements['a'+row+'_'+col].focus()
  bind(x=>{
-  if(live&&!x.sum0&&!x.sum1)return $('#err').textContent='최소 한 팀의 점수를 입력하세요.'
-  if(!live&&(!x.sum0||!x.sum1))return $('#err').textContent='양 팀 점수를 입력하세요.'
-  const data={board:[0,1].map(i=>values(i).map(v=>v||'–')),score:[+x.sum0,+x.sum1],away:+x.away,err:x.err||'–',other:metrics.map((m,i)=>x['o'+i]||'–'),win:x.win,loss:x.loss}
+  if(!live&&!g.score&&(g.allowedRuns==null||Object.values(g.pending||{}).some(r=>r.p))&&!confirm(runNote()+' 현재 상대 '+opponentRuns()+'점으로 종료할까요?'))return
+  const data={board:[values(0).map(v=>v||'–'),[]],score:[+x.sum0,opponentRuns()],away:+x.away,err:x.err||'–',other:metrics.map((m,i)=>x['o'+i]||'–'),win:x.win,loss:x.loss}
   send({op:live?'liveScore':'score',id:g.id,rev:g.rev,data},live?'점수를 저장했습니다':'경기 결과를 저장했습니다',()=>page=5)
  })
 }
@@ -698,7 +745,7 @@ function games(){
 }
 function eventDetails(){
  let t=g.kind===2
- let actions=t?'<div class="split mt">'+btn('훈련 출석부','practiceStats()')+'</div>':'<div class="split mt">'+btn('라인업','go(2)')+btn(g.score?'결과 수정':'경기 종료','score()')+'</div>'
+ let actions=t?'<div class="split mt">'+btn('훈련 출석부','practiceStats()')+'</div>':'<div class="split mt">'+btn('라인업','go(2)')+btn(g.score?'점수 수정':'경기 종료','score()')+'</div>'
  return box('<p class="chip">'+eventKind(g)+'</p><h2 class="mt">'+(t?'':'Happiness vs ')+esc(g.team)+'</h2><p>'+day(g)+' '+g.time+' · '+esc(g.place)+'</p><p class="muted">'+esc(g.info)+'</p>'+actions+(staff&&!g.score&&!g.att?btn('일정 수정','editSchedule()','btn wide mt'):'')+(D.manager?btn(t?'훈련 삭제':'경기 삭제','confirmDeleteEvent()','btn wide mt pink'):'') )+voteBox()+(!t&&!g.score?box(scoreLink()):'')
 }
 function confirmDeleteEvent(){

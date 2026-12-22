@@ -15,6 +15,24 @@ function upgradeRecords(x){
   else delete x.records[id]
  }
 }
+// Pending edits never replace an approved pitching line until review.
+function allowedRuns(x){
+ const pitchers=Object.values(x.records||{}).filter(r=>r.p&&r.ok!==false)
+ return pitchers.length?pitchers.reduce((s,r)=>s+r.p[4],0):null
+}
+function syncRuns(x,removedLast=false){
+ const totals=x.score||x.liveScore
+ if(!totals)return
+ const runs=allowedRuns(x)??(removedLast?0:null)
+ if(runs===null||totals[1]===runs)return
+ if(x.score&&Math.sign(totals[0]-totals[1])!==Math.sign(totals[0]-runs)){
+  // Preserve the old assignments for recovery, but never count incompatible decisions.
+  x.previousResult={score:[...totals],decisions:x.decisions,win:x.win,loss:x.loss}
+  delete x.decisions
+  x.win=x.loss=''
+ }
+ totals[1]=runs
+}
 function clearProposal(x,id,kind){
  const row=x.pending?.[id]
  if(!row)return
@@ -150,7 +168,7 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
   if(!members.some(m=>m.uid===uid&&playing(m))||!members.some(m=>playing(m)&&m.photo===photoId))return deny()
   return json({img:await store.get('photos/'+photoId)})
  }
- for(const game of games)if(game.kind!==2)upgradeRecords(game)
+ for(const game of games)if(game.kind!==2){upgradeRecords(game);syncRuns(game)}
  const me=members.find(m=>m.uid===uid)
  const roster=members.filter(m=>Number.isInteger(m.slot)).sort((a,b)=>a.slot-b.slot)
  const size=roster.length,owner=uid===ownerUID,active=me?.status==='active'
@@ -171,6 +189,8 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
    if(manager)common.links=suggestions(games,roster)
    for(const x of games){
     delete x.separateGuests
+    delete x.previousResult
+    if(x.kind!==2)x.allowedRuns=allowedRuns(x)
     if(!staff&&x.oldTotals)x.oldTotals=x.oldTotals[me.slot]?{[me.slot]:x.oldTotals[me.slot]}:{}
     if(!staff&&x.pending)x.pending=x.pending[me.slot]?{[me.slot]:x.pending[me.slot]}:{}
     for(const r of Object.values(x.pending||{}))if(r.b)r.summary=derive(r.b).b
@@ -281,6 +301,7 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
  }else{
    const x=games.find(r=>r.id===a.id),v=a.data
    if(!x)return deny()
+ const hadPitching=allowedRuns(x)!==null
  const participant=z.number().int().refine(i=>i>=0?playing(roster[i])||x.line.some(r=>r[0]===i)||x.subs.some(r=>r.id===i):Object.hasOwn(x.guests||{},String(i)))
  if(a.op==='vote'){
  if(voteClosed(x))return fail('투표가 마감됐습니다.')
@@ -399,24 +420,26 @@ export async function serve(store,uid,ownerUID,a,photoId,notify){
   if(d)x.decisions[id]=d
   else delete x.decisions[id]
  }else if(a.op==='shrinkBoard'&&staff){
-  const n=Math.max(x.board?.[0]?.length||7,x.board?.[1]?.length||0,...x.subs.map(r=>r.inning),...Object.values(x.plays).flatMap(row=>Object.keys(row).map(Number)))
+  const n=Math.max(x.board?.[0]?.length||7,...x.subs.map(r=>r.inning),...Object.values(x.plays).flatMap(row=>Object.keys(row).map(Number)))
   if(n!==v||n<=1)return fail('삭제할 마지막 이닝을 확인하세요.')
-  if(Object.values(x.pending||{}).some(r=>Object.keys(r.b||{}).some(k=>+k>=n))||x.subs.some(r=>r.inning>=n)||Object.values(x.plays).some(row=>row[n])||x.board?.some(row=>Number(row[n-1])>0))return fail('마지막 이닝의 득점, 교체 또는 타석 기록을 먼저 수정하세요.')
-  x.board=[0,1].map(i=>Array.from({length:n-1},(_,j)=>x.board?.[i]?.[j]??'–'))
+  if(Object.values(x.pending||{}).some(r=>Object.keys(r.b||{}).some(k=>+k>=n))||x.subs.some(r=>r.inning>=n)||Object.values(x.plays).some(row=>row[n])||Number(x.board?.[0]?.[n-1])>0)return fail('마지막 이닝의 득점, 교체 또는 타석 기록을 먼저 수정하세요.')
+  x.board=[Array.from({length:n-1},(_,j)=>x.board?.[0]?.[j]??'–'),[]]
  }else if(a.op==='extendBoard'&&staff){
  x.board??=[[],[]]
  const n=nat.min(1).max(20).parse(v)
- for(const row of x.board)while(row.length<n)row.push('–')
+ while(x.board[0].length<n)x.board[0].push('–')
  }else if((a.op==='score'||a.op==='liveScore')&&staff){
  const live=a.op==='liveScore'
  if(live&&x.score)return fail('종료된 경기입니다.')
- const totals=z.array(small).length(2).parse(v.score)
+ const totals=[small.parse(v.score?.[0]),allowedRuns(x)??x.score?.[1]??x.liveScore?.[1]??0]
  if(!live&&x.score&&Math.sign(x.score[0]-x.score[1])!==Math.sign(totals[0]-totals[1])&&Object.keys(x.decisions||{}).length)return fail('승패 변경 전 투수 결정을 해제하세요.')
  if(live)x.liveScore=totals
  else {if(!x.score)signal=['score',x];x.score=totals;delete x.liveScore}
- Object.assign(x,z.object({board:z.array(z.array(count).max(20)).length(2),away:nat.max(1),err:count,other:z.array(count).length(6),win:text,loss:text}).parse(v))
+ x.board=[z.array(count).max(20).parse(v.board?.[0]),[]]
+ Object.assign(x,z.object({away:nat.max(1),err:count,other:z.array(count).length(6),win:text,loss:text}).parse(v))
  }else return deny()
  }
+   if(x.kind!==2)syncRuns(x,hadPitching)
    if(x.pitchOrder){
     const eligible=moundIds(x,true)
     x.pitchOrder=x.pitchOrder.filter(id=>eligible.has(id))
